@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
   Copy,
   ExternalLink,
   Gift,
+  Pencil,
   RefreshCw,
   Shuffle,
+  Star,
   Trash2,
   UserCheck,
   UserMinus,
@@ -21,6 +23,8 @@ import {
   formatWishlistStatus,
 } from "@/lib/format";
 import type { NavbarUser } from "@/components/Navbar";
+import type { SuggestedGame } from "@/lib/steam";
+import { getWishlistPage, shouldShowWishlistSuggestions } from "@/lib/wishlist-view";
 
 export interface PublicUser {
   id: string;
@@ -40,6 +44,7 @@ export interface WishlistItemView {
   formattedPrice: string | null;
   discountPercent: number;
   eligible: boolean;
+  isFavorite: boolean;
   storeUrl: string;
 }
 
@@ -63,11 +68,15 @@ export interface AssignmentReceiverView {
 
 export interface MyAssignmentView {
   id: string;
+  giftScheduled: boolean;
+  giftScheduledAt: string | null;
   receiver: AssignmentReceiverView;
 }
 
 export interface AdminAssignmentView {
   id: string;
+  giftScheduled: boolean;
+  giftScheduledAt: string | null;
   giver: {
     id: string;
     user: PublicUser;
@@ -93,7 +102,12 @@ export interface ExchangeDetail {
   isAdmin: boolean;
   isParticipant: boolean;
   myParticipantId: string | null;
+  myWishlistItems?: WishlistItemView[];
   myAssignment?: MyAssignmentView;
+  myIncomingGiftStatus?: {
+    giftScheduled: boolean;
+    giftScheduledAt: string | null;
+  };
   allAssignments?: AdminAssignmentView[];
 }
 
@@ -106,9 +120,15 @@ interface ExchangeClientProps {
 function WishlistGameRow({
   item,
   dark = false,
+  onToggleFavorite,
+  togglingFavorite = false,
+  showFavoriteIndicator = false,
 }: {
   item: WishlistItemView;
   dark?: boolean;
+  onToggleFavorite?: (item: WishlistItemView) => void;
+  togglingFavorite?: boolean;
+  showFavoriteIndicator?: boolean;
 }) {
   return (
     <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -117,7 +137,9 @@ function WishlistGameRow({
           <img
             src={item.headerImage}
             alt={item.name}
-            className="h-14 w-28 shrink-0 rounded border border-black/10 object-cover"
+            className={`h-14 w-28 shrink-0 rounded border object-cover ${
+              dark ? "border-white/15" : "border-[var(--border)]"
+            }`}
           />
         ) : (
           <div
@@ -131,13 +153,25 @@ function WishlistGameRow({
           </div>
         )}
         <div className="min-w-0">
-          <p
-            className={`text-step-body truncate font-semibold ${
-              dark ? "text-[var(--forest-ink)]" : "text-[var(--text)]"
-            }`}
-          >
-            {item.name}
-          </p>
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+            <p
+              className={`text-step-body truncate font-semibold ${
+                dark ? "text-[var(--reveal-ink)]" : "text-[var(--text)]"
+              }`}
+            >
+              {item.name}
+            </p>
+            {showFavoriteIndicator && item.isFavorite && (
+              <span
+                className={`text-step-meta inline-flex items-center gap-1 font-semibold ${
+                  dark ? "text-[var(--gold-on-dark)]" : "text-[var(--gold-text)]"
+                }`}
+              >
+                <Star className="h-3.5 w-3.5 fill-current" aria-hidden="true" />
+                <span>Favorito</span>
+              </span>
+            )}
+          </div>
           <div className="text-step-meta tabular-nums mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
             <span
               className={
@@ -161,19 +195,41 @@ function WishlistGameRow({
         </div>
       </div>
 
-      <a
-        href={item.storeUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`text-step-meta ui-transition inline-flex shrink-0 items-center gap-1.5 self-start rounded-md border px-3 py-1.5 font-medium sm:self-auto ${
-          dark
-            ? "border-white/25 text-[var(--forest-ink)] hover:border-white"
-            : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--text)]"
-        }`}
-      >
-        <span>Ver en Steam</span>
-        <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-      </a>
+      <div className="flex shrink-0 flex-wrap items-center gap-2 self-start sm:self-auto">
+        {onToggleFavorite && (
+          <button
+            type="button"
+            onClick={() => onToggleFavorite(item)}
+            disabled={togglingFavorite}
+            aria-pressed={item.isFavorite}
+            className={`text-step-meta ui-transition inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 font-medium disabled:cursor-not-allowed disabled:opacity-60 ${
+              item.isFavorite
+                ? "border-[var(--gold)] bg-[var(--surface-muted)] text-[var(--gold-text)]"
+                : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--text)]"
+            }`}
+          >
+            <Star
+              className={`h-3.5 w-3.5 ${item.isFavorite ? "fill-current" : ""}`}
+              aria-hidden="true"
+            />
+            <span>{item.isFavorite ? "Favorito" : "Marcar favorito"}</span>
+          </button>
+        )}
+
+        <a
+          href={item.storeUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`text-step-meta ui-transition inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 font-medium ${
+            dark
+              ? "border-white/25 text-[var(--reveal-ink)] hover:border-white"
+              : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--text)]"
+          }`}
+        >
+          <span>Ver en Steam</span>
+          <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+        </a>
+      </div>
     </li>
   );
 }
@@ -191,6 +247,28 @@ export function ExchangeClient({
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [confirmingDraw, setConfirmingDraw] = useState(false);
+  const [showOutOfBudgetReceiverGames, setShowOutOfBudgetReceiverGames] =
+    useState(false);
+  const [receiverWishlistPage, setReceiverWishlistPage] = useState(1);
+  const [loadedReceiverSuggestions, setLoadedReceiverSuggestions] = useState<{
+    key: string;
+    games: SuggestedGame[];
+  } | null>(null);
+
+  const [editingExchange, setEditingExchange] = useState(false);
+  const [editTitle, setEditTitle] = useState(initialExchange.title);
+  const [editDescription, setEditDescription] = useState(
+    initialExchange.description ?? "",
+  );
+  const [editMinPrice, setEditMinPrice] = useState(
+    String(initialExchange.minPriceCents / 100),
+  );
+  const [editMaxPrice, setEditMaxPrice] = useState(
+    String(initialExchange.maxPriceCents / 100),
+  );
+  const [editEventDate, setEditEventDate] = useState(
+    initialExchange.eventDate.slice(0, 10),
+  );
 
   const myParticipant = exchange.myParticipantId
     ? exchange.participants.find((p) => p.id === exchange.myParticipantId) ??
@@ -202,6 +280,48 @@ export function ExchangeClient({
   const eligibleMyGames = myWishlistItems.filter((item) => item.eligible);
   const otherMyGames = myWishlistItems.filter((item) => !item.eligible);
 
+  const targetWishlistItems = exchange.myAssignment?.receiver.wishlistItems ?? [];
+  const receiverSuggestionsKey = exchange.myAssignment
+    ? `${exchange.code}:${exchange.myAssignment.id}`
+    : null;
+  const receiverSuggestions =
+    loadedReceiverSuggestions?.key === receiverSuggestionsKey
+      ? loadedReceiverSuggestions.games
+      : null;
+  const targetWishlistPage = getWishlistPage(
+    targetWishlistItems,
+    showOutOfBudgetReceiverGames,
+    receiverWishlistPage,
+  );
+
+  useEffect(() => {
+    const assignment = exchange.myAssignment;
+    if (!assignment || !shouldShowWishlistSuggestions(assignment.receiver.wishlistItems)) return;
+
+    let active = true;
+    void fetch(`/api/exchanges/${exchange.code}/suggestions`, {
+      cache: "no-store",
+    })
+      .then(async (response) => {
+        if (!response.ok) return [];
+        const data = (await response.json()) as { suggestions?: SuggestedGame[] };
+        return Array.isArray(data.suggestions) ? data.suggestions : [];
+      })
+      .catch(() => [])
+      .then((suggestions) => {
+        if (active) {
+          setLoadedReceiverSuggestions({
+            key: `${exchange.code}:${assignment.id}`,
+            games: suggestions,
+          });
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [exchange.code, exchange.myAssignment]);
+
   async function refreshExchange() {
     const response = await fetch(`/api/exchanges/${exchange.code}`, {
       cache: "no-store",
@@ -209,6 +329,9 @@ export function ExchangeClient({
     if (response.ok) {
       const data = (await response.json()) as { exchange: ExchangeDetail };
       setExchange(data.exchange);
+      if (data.exchange.myWishlistItems) {
+        setMyWishlistItems(data.exchange.myWishlistItems);
+      }
     }
   }
 
@@ -408,6 +531,175 @@ export function ExchangeClient({
     }
   }
 
+  async function handleToggleFavorite(item: WishlistItemView) {
+    setFeedbackError(null);
+    const nextValue = !item.isFavorite;
+    setMyWishlistItems((prev) =>
+      prev.map((entry) =>
+        entry.id === item.id ? { ...entry, isFavorite: nextValue } : entry,
+      ),
+    );
+    setBusyAction(`favorite:${item.id}`);
+    try {
+      const response = await fetch(
+        `/api/exchanges/${exchange.code}/wishlist/${item.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ isFavorite: nextValue }),
+        },
+      );
+      const data = (await response.json()) as {
+        item?: { isFavorite: boolean };
+        error?: string;
+      };
+      if (!response.ok) {
+        setMyWishlistItems((prev) =>
+          prev.map((entry) =>
+            entry.id === item.id
+              ? { ...entry, isFavorite: item.isFavorite }
+              : entry,
+          ),
+        );
+        setFeedbackError(
+          data.error ?? "No se pudo actualizar el juego favorito.",
+        );
+        return;
+      }
+      if (data.item) {
+        const confirmedFavorite = data.item.isFavorite;
+        setMyWishlistItems((prev) =>
+          prev.map((entry) =>
+            entry.id === item.id
+              ? { ...entry, isFavorite: confirmedFavorite }
+              : entry,
+          ),
+        );
+      }
+    } catch {
+      setMyWishlistItems((prev) =>
+        prev.map((entry) =>
+          entry.id === item.id
+            ? { ...entry, isFavorite: item.isFavorite }
+            : entry,
+        ),
+      );
+      setFeedbackError("Error de conexión al actualizar favorito.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleToggleGiftScheduled() {
+    if (!exchange.myAssignment) return;
+    setFeedbackError(null);
+    const nextValue = !exchange.myAssignment.giftScheduled;
+    setBusyAction("gift-status");
+    try {
+      const response = await fetch(
+        `/api/exchanges/${exchange.code}/gift-status`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ giftScheduled: nextValue }),
+        },
+      );
+      const data = (await response.json()) as {
+        giftScheduled?: boolean;
+        giftScheduledAt?: string | null;
+        error?: string;
+      };
+      if (!response.ok) {
+        setFeedbackError(
+          data.error ?? "No se pudo actualizar el estado del regalo.",
+        );
+        return;
+      }
+      setExchange((prev) => {
+        if (!prev.myAssignment) return prev;
+        return {
+          ...prev,
+          myAssignment: {
+            ...prev.myAssignment,
+            giftScheduled: Boolean(data.giftScheduled),
+            giftScheduledAt: data.giftScheduledAt ?? null,
+          },
+        };
+      });
+      if (exchange.isAdmin) {
+        await refreshExchange();
+      }
+    } catch {
+      setFeedbackError("Error de conexión al actualizar el estado del regalo.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function openEditForm() {
+    setEditTitle(exchange.title);
+    setEditDescription(exchange.description ?? "");
+    setEditMinPrice(String(exchange.minPriceCents / 100));
+    setEditMaxPrice(String(exchange.maxPriceCents / 100));
+    setEditEventDate(exchange.eventDate.slice(0, 10));
+    setFeedbackError(null);
+    setEditingExchange(true);
+  }
+
+  async function handleSaveExchange(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setFeedbackError(null);
+
+    const trimmedTitle = editTitle.trim();
+    if (!trimmedTitle) {
+      setFeedbackError("El título del intercambio es obligatorio.");
+      return;
+    }
+
+    const parsedMin = Number(editMinPrice);
+    const parsedMax = Number(editMaxPrice);
+    if (!Number.isFinite(parsedMin) || parsedMin < 0) {
+      setFeedbackError("El precio mínimo debe ser mayor o igual a 0.");
+      return;
+    }
+    if (!Number.isFinite(parsedMax) || parsedMax < parsedMin) {
+      setFeedbackError(
+        "El precio máximo debe ser mayor o igual al precio mínimo.",
+      );
+      return;
+    }
+    if (!editEventDate) {
+      setFeedbackError("Selecciona la fecha del intercambio.");
+      return;
+    }
+
+    setBusyAction("edit-exchange");
+    try {
+      const response = await fetch(`/api/exchanges/${exchange.code}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: trimmedTitle,
+          description: editDescription.trim() || null,
+          minPriceCents: Math.round(parsedMin * 100),
+          maxPriceCents: Math.round(parsedMax * 100),
+          eventDate: new Date(`${editEventDate}T12:00:00`).toISOString(),
+        }),
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setFeedbackError(data.error ?? "No se pudo actualizar el intercambio.");
+        return;
+      }
+      setEditingExchange(false);
+      await refreshExchange();
+    } catch {
+      setFeedbackError("Error de conexión al guardar los cambios.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
   const statusText = exchange.drawnAt
     ? "Sorteo realizado"
     : exchange.registrationOpen
@@ -504,6 +796,24 @@ export function ExchangeClient({
         </div>
       )}
 
+      {/* Post-draw: Incoming gift scheduled banner (Receiver notice) */}
+      {user &&
+        exchange.drawnAt &&
+        exchange.myIncomingGiftStatus?.giftScheduled && (
+          <div
+            role="status"
+            className="mt-6 flex items-center gap-3 rounded-lg border border-[var(--gold)]/60 bg-[var(--surface-muted)] px-5 py-4 text-[var(--text)]"
+          >
+            <Gift
+              className="h-5 w-5 shrink-0 text-[var(--gold-text)]"
+              aria-hidden="true"
+            />
+            <p className="text-step-body font-semibold">
+              ¡Tu amigo secreto ya tiene tu regalo programado!
+            </p>
+          </div>
+        )}
+
       {/* Not logged in prompt */}
       {!user && (
         <section className="mt-8 rounded-lg border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-8">
@@ -519,7 +829,7 @@ export function ExchangeClient({
               href={`/api/auth/steam/login?redirect=${encodeURIComponent(
                 `/exchange/${exchange.code}`,
               )}`}
-              className="text-step-body ui-transition inline-flex items-center rounded-md bg-[var(--crimson)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)]"
+              className="text-step-body ui-transition inline-flex items-center rounded-md bg-[var(--crimson-surface)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)]"
             >
               Iniciar sesión con Steam
             </a>
@@ -529,7 +839,7 @@ export function ExchangeClient({
 
       {/* Post-draw: My Secret Santa reveal */}
       {user && exchange.drawnAt && exchange.myAssignment && (
-        <section className="mt-8 rounded-xl bg-[var(--forest)] p-6 text-[var(--forest-ink)] sm:p-8">
+        <section className="mt-8 rounded-xl border border-[var(--border)] bg-[var(--reveal-bg)] p-6 text-[var(--reveal-ink)] sm:p-8">
           <div className="flex flex-col gap-4 border-b border-white/15 pb-6 sm:flex-row sm:items-center sm:justify-between">
             <div>
               <h2 className="font-display text-[1.5rem] leading-tight font-semibold tracking-[-0.02em]">
@@ -540,55 +850,154 @@ export function ExchangeClient({
                 regalar.
               </p>
             </div>
-            <div className="flex items-center gap-3">
-              <img
-                src={exchange.myAssignment.receiver.user.avatarUrl}
-                alt={exchange.myAssignment.receiver.user.personaName}
-                className="h-12 w-12 rounded-full border border-white/25 object-cover"
-              />
-              <div>
-                <p className="text-step-heading font-semibold">
-                  {exchange.myAssignment.receiver.user.personaName}
-                </p>
-                <a
-                  href={exchange.myAssignment.receiver.user.profileUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-step-meta ui-link-transition inline-flex items-center gap-1 text-[var(--gold-on-dark)] hover:underline"
-                >
-                  <span>Perfil de Steam</span>
-                  <ExternalLink className="h-3 w-3" aria-hidden="true" />
-                </a>
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={exchange.myAssignment.receiver.user.avatarUrl}
+                  alt={exchange.myAssignment.receiver.user.personaName}
+                  className="h-12 w-12 rounded-full border border-white/25 object-cover"
+                />
+                <div>
+                  <p className="text-step-heading font-semibold">
+                    {exchange.myAssignment.receiver.user.personaName}
+                  </p>
+                  <a
+                    href={exchange.myAssignment.receiver.user.profileUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-step-meta ui-link-transition inline-flex items-center gap-1 text-[var(--gold-on-dark)] hover:underline"
+                  >
+                    <span>Perfil de Steam</span>
+                    <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                  </a>
+                </div>
               </div>
+
+              <button
+                type="button"
+                onClick={handleToggleGiftScheduled}
+                disabled={busyAction !== null}
+                aria-pressed={exchange.myAssignment.giftScheduled}
+                className={`text-step-meta ui-transition inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3.5 py-2 font-semibold disabled:cursor-not-allowed disabled:opacity-60 ${
+                  exchange.myAssignment.giftScheduled
+                    ? "border-[var(--gold-on-dark)] bg-[var(--gold-on-dark)] text-[#0b1714]"
+                    : "border-white/30 bg-white/10 text-[var(--reveal-ink)] hover:border-white"
+                }`}
+              >
+                {exchange.myAssignment.giftScheduled ? (
+                  <span>Regalo programado ✓</span>
+                ) : (
+                  <>
+                    <Gift className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Marcar regalo como programado</span>
+                  </>
+                )}
+              </button>
             </div>
           </div>
 
           <div className="mt-6">
-            <h3 className="text-step-heading font-semibold">
-              Juegos elegibles de su lista de deseos
-            </h3>
-            {(() => {
-              const eligibleReceiverGames =
-                exchange.myAssignment.receiver.wishlistItems.filter(
-                  (item) => item.eligible,
-                );
-              if (eligibleReceiverGames.length === 0) {
-                return (
-                  <p className="text-step-body mt-3 text-white/80">
-                    Esta persona aún no tiene juegos dentro del presupuesto en
-                    su lista de deseos sincronizada. Puedes pedirle al
-                    organizador que resincronice su lista.
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h3 className="text-step-heading font-semibold">
+                Juegos de su lista de deseos ({targetWishlistPage.totalCount})
+              </h3>
+              {targetWishlistItems.length > 0 && (
+                <button
+                  type="button"
+                  aria-pressed={showOutOfBudgetReceiverGames}
+                  onClick={() => {
+                    setShowOutOfBudgetReceiverGames((show) => !show);
+                    setReceiverWishlistPage(1);
+                  }}
+                  className="text-step-meta rounded-md border border-white/30 bg-white/10 px-3 py-1.5 font-medium text-[var(--reveal-ink)] hover:border-white"
+                >
+                  {showOutOfBudgetReceiverGames
+                    ? "Ocultar juegos fuera del presupuesto"
+                    : "Mostrar juegos fuera del presupuesto"}
+                </button>
+              )}
+            </div>
+
+            {targetWishlistItems.length === 0 ? (
+              <div className="mt-3">
+                <p className="text-step-body text-white/80">
+                  Esta persona aún no tiene juegos en su lista de deseos sincronizada.
+                </p>
+                {receiverSuggestions === null ? (
+                  <p className="text-step-meta mt-3 text-white/70">
+                    Buscando sugerencias dentro del presupuesto...
                   </p>
-                );
-              }
-              return (
+                ) : receiverSuggestions.length === 0 ? (
+                  <p className="text-step-meta mt-3 text-white/70">
+                    No hay sugerencias disponibles por el momento.
+                  </p>
+                ) : (
+                  <ul className="mt-2 divide-y divide-white/15">
+                    {receiverSuggestions.map((game) => (
+                      <li
+                        key={game.appId}
+                        className="flex flex-wrap items-center justify-between gap-3 py-3"
+                      >
+                        <span className="text-step-body font-medium">
+                          {game.name}
+                        </span>
+                        <a
+                          href={game.storeUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-step-meta text-[var(--gold-on-dark)] hover:underline"
+                        >
+                          {formatPriceCents(game.priceCents, game.currency)} · Ver en Steam
+                        </a>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ) : targetWishlistPage.items.length === 0 ? (
+              <p className="text-step-body mt-3 text-white/80">
+                No hay juegos elegibles en el presupuesto actual. Puedes mostrar los juegos fuera del presupuesto.
+              </p>
+            ) : (
+              <>
                 <ul className="mt-2 divide-y divide-white/15">
-                  {eligibleReceiverGames.map((item) => (
-                    <WishlistGameRow key={item.id} item={item} dark />
+                  {targetWishlistPage.items.map((item) => (
+                    <WishlistGameRow
+                      key={item.id}
+                      item={item}
+                      dark
+                      showFavoriteIndicator
+                    />
                   ))}
                 </ul>
-              );
-            })()}
+                {targetWishlistPage.pageCount > 1 && (
+                  <nav
+                    aria-label="Paginación de juegos de wishlist"
+                    className="mt-3 flex items-center justify-between"
+                  >
+                    <button
+                      type="button"
+                      disabled={targetWishlistPage.page === 1}
+                      onClick={() => setReceiverWishlistPage((page) => page - 1)}
+                      className="text-step-meta rounded-md border border-white/30 px-3 py-1.5 disabled:opacity-40"
+                    >
+                      Anterior
+                    </button>
+                    <span className="text-step-meta text-white/80">
+                      Página {targetWishlistPage.page} de {targetWishlistPage.pageCount}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={targetWishlistPage.page === targetWishlistPage.pageCount}
+                      onClick={() => setReceiverWishlistPage((page) => page + 1)}
+                      className="text-step-meta rounded-md border border-white/30 px-3 py-1.5 disabled:opacity-40"
+                    >
+                      Siguiente
+                    </button>
+                  </nav>
+                )}
+              </>
+            )}
           </div>
         </section>
       )}
@@ -622,7 +1031,7 @@ export function ExchangeClient({
                     type="button"
                     onClick={handleJoin}
                     disabled={busyAction !== null}
-                    className="text-step-body ui-transition inline-flex cursor-pointer items-center gap-2 rounded-md bg-[var(--crimson)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="text-step-body ui-transition inline-flex cursor-pointer items-center gap-2 rounded-md bg-[var(--crimson-surface)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <UserPlus className="h-4 w-4" aria-hidden="true" />
                     <span>
@@ -639,7 +1048,7 @@ export function ExchangeClient({
                     type="button"
                     onClick={() => handleSync()}
                     disabled={busyAction !== null}
-                    className="text-step-meta ui-transition inline-flex cursor-pointer items-center gap-2 rounded-md bg-[var(--forest)] px-4 py-2 font-medium text-[var(--forest-ink)] hover:bg-[var(--crimson)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="text-step-meta ui-transition inline-flex cursor-pointer items-center gap-2 rounded-md bg-[var(--forest)] px-4 py-2 font-medium text-[var(--forest-ink)] hover:bg-[var(--crimson-surface)] hover:text-white disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     <RefreshCw
                       className={`h-3.5 w-3.5 ${
@@ -739,7 +1148,12 @@ export function ExchangeClient({
                 ) : (
                   <ul className="mt-2 divide-y divide-[var(--border)]">
                     {eligibleMyGames.map((item) => (
-                      <WishlistGameRow key={item.id} item={item} />
+                      <WishlistGameRow
+                        key={item.id}
+                        item={item}
+                        onToggleFavorite={handleToggleFavorite}
+                        togglingFavorite={busyAction === `favorite:${item.id}`}
+                      />
                     ))}
                   </ul>
                 )}
@@ -752,7 +1166,12 @@ export function ExchangeClient({
                   </h3>
                   <ul className="mt-2 divide-y divide-[var(--border)] opacity-80">
                     {otherMyGames.map((item) => (
-                      <WishlistGameRow key={item.id} item={item} />
+                      <WishlistGameRow
+                        key={item.id}
+                        item={item}
+                        onToggleFavorite={handleToggleFavorite}
+                        togglingFavorite={busyAction === `favorite:${item.id}`}
+                      />
                     ))}
                   </ul>
                 </div>
@@ -846,20 +1265,159 @@ export function ExchangeClient({
             </div>
 
             {!exchange.drawnAt && (
-              <label className="flex cursor-pointer items-center gap-2.5">
-                <input
-                  type="checkbox"
-                  checked={exchange.registrationOpen}
-                  onChange={handleToggleRegistration}
+              <div className="flex flex-wrap items-center gap-4">
+                <button
+                  type="button"
+                  onClick={() =>
+                    editingExchange
+                      ? setEditingExchange(false)
+                      : openEditForm()
+                  }
                   disabled={busyAction !== null}
-                  className="h-4 w-4 rounded border-[var(--border)] accent-[var(--forest)]"
-                />
-                <span className="text-step-body font-medium text-[var(--text)]">
-                  Registro abierto
-                </span>
-              </label>
+                  className="text-step-meta ui-transition inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border)] bg-[var(--surface)] px-3.5 py-2 font-medium text-[var(--text)] hover:border-[var(--forest)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    {editingExchange ? "Cerrar edición" : "Editar intercambio"}
+                  </span>
+                </button>
+
+                <label className="flex cursor-pointer items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={exchange.registrationOpen}
+                    onChange={handleToggleRegistration}
+                    disabled={busyAction !== null}
+                    className="h-4 w-4 rounded border-[var(--border)] accent-[var(--forest)]"
+                  />
+                  <span className="text-step-body font-medium text-[var(--text)]">
+                    Registro abierto
+                  </span>
+                </label>
+              </div>
             )}
           </div>
+
+          {/* Pre-draw: Edit Exchange Form */}
+          {!exchange.drawnAt && editingExchange && (
+            <form
+              onSubmit={handleSaveExchange}
+              className="mt-6 space-y-4 border-b border-[var(--border)] pb-6"
+            >
+              <h3 className="text-step-heading font-semibold text-[var(--text)]">
+                Editar detalles del intercambio
+              </h3>
+
+              <div>
+                <label
+                  htmlFor="edit-exchange-title"
+                  className="text-step-meta block font-medium text-[var(--text)]"
+                >
+                  Título del intercambio
+                </label>
+                <input
+                  id="edit-exchange-title"
+                  type="text"
+                  required
+                  maxLength={120}
+                  value={editTitle}
+                  onChange={(e) => setEditTitle(e.target.value)}
+                  className="text-step-body ui-transition mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-[var(--text)] focus:border-[var(--forest)] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="edit-exchange-description"
+                  className="text-step-meta block font-medium text-[var(--text)]"
+                >
+                  Descripción opcional
+                </label>
+                <textarea
+                  id="edit-exchange-description"
+                  rows={2}
+                  value={editDescription}
+                  onChange={(e) => setEditDescription(e.target.value)}
+                  className="text-step-body ui-transition mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-[var(--text)] focus:border-[var(--forest)] focus:outline-none"
+                />
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="edit-exchange-min-price"
+                    className="text-step-meta block font-medium text-[var(--text)]"
+                  >
+                    Precio mínimo ({exchange.currency})
+                  </label>
+                  <input
+                    id="edit-exchange-min-price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={editMinPrice}
+                    onChange={(e) => setEditMinPrice(e.target.value)}
+                    className="text-step-body tabular-nums ui-transition mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-[var(--text)] focus:border-[var(--forest)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-exchange-max-price"
+                    className="text-step-meta block font-medium text-[var(--text)]"
+                  >
+                    Precio máximo ({exchange.currency})
+                  </label>
+                  <input
+                    id="edit-exchange-max-price"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    required
+                    value={editMaxPrice}
+                    onChange={(e) => setEditMaxPrice(e.target.value)}
+                    className="text-step-body tabular-nums ui-transition mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-[var(--text)] focus:border-[var(--forest)] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="edit-exchange-date"
+                    className="text-step-meta block font-medium text-[var(--text)]"
+                  >
+                    Fecha del intercambio
+                  </label>
+                  <input
+                    id="edit-exchange-date"
+                    type="date"
+                    required
+                    value={editEventDate}
+                    onChange={(e) => setEditEventDate(e.target.value)}
+                    className="text-step-body tabular-nums ui-transition mt-1.5 w-full rounded-md border border-[var(--border)] bg-[var(--bg)] px-3.5 py-2 text-[var(--text)] focus:border-[var(--forest)] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-1">
+                <button
+                  type="submit"
+                  disabled={busyAction !== null}
+                  className="text-step-meta ui-transition cursor-pointer rounded-md bg-[var(--forest)] px-4 py-2 font-semibold text-[var(--forest-ink)] hover:bg-[var(--forest-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {busyAction === "edit-exchange"
+                    ? "Guardando..."
+                    : "Guardar cambios"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setEditingExchange(false)}
+                  disabled={busyAction !== null}
+                  className="text-step-meta ui-transition cursor-pointer rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-medium text-[var(--text)] hover:border-[var(--text)] disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  Cancelar
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* Pre-draw participant management & Draw trigger */}
           {!exchange.drawnAt && (
@@ -949,7 +1507,7 @@ export function ExchangeClient({
                       type="button"
                       onClick={() => setConfirmingDraw(true)}
                       disabled={confirmedCount < 2 || busyAction !== null}
-                      className="text-step-body ui-transition inline-flex cursor-pointer items-center gap-2 rounded-md bg-[var(--crimson)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-50"
+                      className="text-step-body ui-transition inline-flex cursor-pointer items-center gap-2 rounded-md bg-[var(--crimson-surface)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Shuffle className="h-4 w-4" aria-hidden="true" />
                       <span>Realizar sorteo</span>
@@ -974,7 +1532,7 @@ export function ExchangeClient({
                         type="button"
                         onClick={handleDraw}
                         disabled={busyAction !== null}
-                        className="text-step-meta ui-transition cursor-pointer rounded-md bg-[var(--crimson)] px-4 py-2 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                        className="text-step-meta ui-transition cursor-pointer rounded-md bg-[var(--crimson-surface)] px-4 py-2 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
                       >
                         {busyAction === "draw"
                           ? "Sorteando..."
@@ -999,6 +1557,7 @@ export function ExchangeClient({
                     <tr className="text-step-meta border-b border-[var(--border)] bg-[var(--surface-muted)] font-semibold text-[var(--text-muted)]">
                       <th className="px-4 py-3">Quien regala</th>
                       <th className="px-4 py-3">Quien recibe</th>
+                      <th className="px-4 py-3">Estado del regalo</th>
                       <th className="px-4 py-3 text-right">
                         Juegos elegibles del receptor
                       </th>
@@ -1006,20 +1565,53 @@ export function ExchangeClient({
                   </thead>
                   <tbody className="divide-y divide-[var(--border)]">
                     {exchange.allAssignments.map((assignment) => {
-                      const eligibleReceiverCount =
-                        assignment.receiver.wishlistItems.filter(
+                      const eligibleItems = [
+                        ...assignment.receiver.wishlistItems.filter(
                           (item) => item.eligible,
-                        ).length;
+                        ),
+                      ].sort(
+                        (a, b) => Number(b.isFavorite) - Number(a.isFavorite),
+                      );
+                      const favoriteItems = eligibleItems.filter(
+                        (item) => item.isFavorite,
+                      );
                       return (
                         <tr key={assignment.id}>
                           <td className="text-step-body px-4 py-3 font-medium text-[var(--text)]">
                             {assignment.giver.user.personaName}
                           </td>
-                          <td className="text-step-body px-4 py-3 font-medium text-[var(--forest)]">
-                            {assignment.receiver.user.personaName}
+                          <td className="px-4 py-3">
+                            <p className="text-step-body font-medium text-[var(--forest)]">
+                              {assignment.receiver.user.personaName}
+                            </p>
+                            {favoriteItems.length > 0 && (
+                              <p className="text-step-meta mt-0.5 flex flex-wrap items-center gap-1.5 text-[var(--gold-text)]">
+                                <Star
+                                  className="h-3.5 w-3.5 shrink-0 fill-current"
+                                  aria-hidden="true"
+                                />
+                                <span className="font-semibold">Favorito:</span>
+                                <span className="text-[var(--text-muted)]">
+                                  {favoriteItems.map((f) => f.name).join(", ")}
+                                </span>
+                              </p>
+                            )}
+                          </td>
+                          <td className="text-step-body px-4 py-3">
+                            <span
+                              className={
+                                assignment.giftScheduled
+                                  ? "font-medium text-[var(--forest)]"
+                                  : "text-[var(--text-muted)]"
+                              }
+                            >
+                              {assignment.giftScheduled
+                                ? "Programado"
+                                : "Pendiente"}
+                            </span>
                           </td>
                           <td className="text-step-body tabular-nums px-4 py-3 text-right font-semibold text-[var(--text)]">
-                            {eligibleReceiverCount}
+                            {eligibleItems.length}
                           </td>
                         </tr>
                       );
