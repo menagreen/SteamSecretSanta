@@ -1,26 +1,86 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f6f7f4;
+  --surface: #ffffff;
+  --surface-muted: #ecefe8;
+  --border: #d5ddd6;
+  --text: #0b1714;
+  --text-muted: #4a5d57;
+  --forest: #123524;
+  --forest-ink: #f6f7f4;
+  --crimson: #b91c1c;
+  --crimson-hover: #991b1b;
+  --gold: #b48327;
+  --gold-text: #8a6116;
+  --gold-on-dark: #e2b857;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
+  --font-sans: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-fraunces), ui-serif, Georgia, serif;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  background-color: var(--bg);
+  color: var(--text);
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  font-family: var(--font-jakarta), ui-sans-serif, system-ui, sans-serif;
+  font-size: 0.9375rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+.font-display {
+  font-family: var(--font-fraunces), ui-serif, Georgia, serif;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Strict 3-size body scale below hero */
+.text-step-heading {
+  font-size: 1rem;
+  line-height: 1.4;
+}
+
+.text-step-body {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+
+.text-step-meta {
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+/* Explicit property transitions (never transition-all) */
+.ui-transition {
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease,
+    opacity 180ms ease;
+}
+
+.ui-link-transition {
+  transition:
+    color 160ms ease,
+    border-color 160ms ease,
+    opacity 160ms ease;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-transition,
+  .ui-link-transition {
+    transition: none;
+  }
 }

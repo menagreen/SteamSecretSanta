@@ -13,9 +13,9 @@ Build a full-stack web application deployable on Vercel for organizing a Steam S
 - **Delivery**: Forecast ~1200+ authored lines across ~15 files; strategy `ask-on-risk` (local work-unit commits on feature branch; GitHub push pending user repo confirmation).
 
 ## Tasks
-- [ ] **T1** — Initialize git repo, feature branch, Next.js App Router + Tailwind + dependencies (`prisma`, `@prisma/client`, `jose`, `lucide-react`, `vitest`). *(Route: inline)*
-- [ ] **T2** — Define Prisma PostgreSQL schema (`User`, `Exchange`, `Participant`, `WishlistItem`, `Assignment`) and database client singleton. *(Route: inline)*
-- [ ] **T3** — Implement Steam OpenID 2.0 login/callback/logout routes, JWT session helpers, and Steam Web API / Store wishlist+price fetcher with unit tests. *(Route: delegated writer)*
-- [ ] **T4** — Implement Exchange CRUD, participant registration/wishlist sync, Secret Santa derangement draw algorithm + unit tests, and role-based visibility API routes. *(Route: delegated writer)*
-- [ ] **T5** — Build UI pages (Home/Create Exchange, Exchange Dashboard for Admin & Participants, Login/Header, Wishlist display) in clean festive theme. *(Route: delegated writer)*
-- [ ] **T6** — Verify TypeScript, lint, Vitest unit tests, Next.js production build, `.env.example`, and README with Vercel setup instructions. *(Route: inline)*
+- [x] **T1** — Initialize git repo, feature branch, Next.js App Router + Tailwind + dependencies (`prisma`, `@prisma/client`, `jose`, `lucide-react`, `vitest`). *(Route: inline; commit `f715508`)*
+- [x] **T2** — Define Prisma PostgreSQL schema (`User`, `Exchange`, `Participant`, `WishlistItem`, `Assignment`) and database client singleton. *(Route: inline; commit `f715508`)*
+- [x] **T3** — Implement Steam OpenID 2.0 login/callback/logout routes, JWT session helpers, and Steam Web API / Store wishlist+price fetcher with unit tests. *(Route: delegated writer; commit `b14fdec`; 7/7 tests)*
+- [x] **T4** — Implement Exchange CRUD, participant registration/wishlist sync, Secret Santa derangement draw algorithm + unit tests, and role-based visibility API routes. *(Route: delegated writer; commit `5bd987c`; 9/9 tests)*
+- [x] **T5** — Build UI pages (Home/Create Exchange, Exchange Dashboard for Admin & Participants, Login/Header, Wishlist display) in clean festive theme. *(Route: delegated writer using `gemini-frontend-design`)*
+- [x] **T6** — Verify TypeScript, lint, Vitest unit tests (`16/16`), Next.js production build (`prisma generate && next build`), `.env.example`, and README with Vercel setup instructions. *(Route: inline)*
