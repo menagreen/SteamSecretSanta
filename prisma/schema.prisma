@@ -1,0 +1,85 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                    String        @id @default(cuid())
+  steamId               String        @unique
+  personaName           String
+  avatarUrl             String
+  profileUrl            String
+  createdAt             DateTime      @default(now())
+  updatedAt             DateTime      @updatedAt
+  administeredExchanges Exchange[]    @relation("ExchangeAdmin")
+  participations        Participant[]
+}
+
+model Exchange {
+  id               String        @id @default(cuid())
+  code             String        @unique
+  title            String
+  description      String?
+  minPriceCents    Int
+  maxPriceCents    Int
+  currency         String        @default("MXN")
+  countryCode      String        @default("MX")
+  eventDate        DateTime
+  registrationOpen Boolean       @default(true)
+  drawnAt          DateTime?
+  adminId          String
+  admin            User          @relation("ExchangeAdmin", fields: [adminId], references: [id], onDelete: Cascade)
+  participants     Participant[]
+  assignments      Assignment[]
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+}
+
+model Participant {
+  id               String         @id @default(cuid())
+  exchangeId       String
+  userId           String
+  confirmed        Boolean        @default(true)
+  wishlistStatus   String         @default("PENDING")
+  wishlistSyncedAt DateTime?
+  exchange         Exchange       @relation(fields: [exchangeId], references: [id], onDelete: Cascade)
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  wishlistItems    WishlistItem[]
+  givingTo         Assignment?    @relation("GiverParticipant")
+  receivingFrom    Assignment?    @relation("ReceiverParticipant")
+  createdAt        DateTime       @default(now())
+
+  @@unique([exchangeId, userId])
+}
+
+model WishlistItem {
+  id              String      @id @default(cuid())
+  participantId   String
+  appId           Int
+  name            String
+  headerImage     String?
+  priceCents      Int?
+  currency        String?
+  formattedPrice  String?
+  discountPercent Int         @default(0)
+  eligible        Boolean     @default(false)
+  storeUrl        String
+  participant     Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+
+  @@unique([participantId, appId])
+}
+
+model Assignment {
+  id                    String      @id @default(cuid())
+  exchangeId            String
+  giverParticipantId    String      @unique
+  receiverParticipantId String      @unique
+  exchange              Exchange    @relation(fields: [exchangeId], references: [id], onDelete: Cascade)
+  giver                 Participant @relation("GiverParticipant", fields: [giverParticipantId], references: [id], onDelete: Cascade)
+  receiver              Participant @relation("ReceiverParticipant", fields: [receiverParticipantId], references: [id], onDelete: Cascade)
+  createdAt             DateTime    @default(now())
+}
