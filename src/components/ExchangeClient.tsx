@@ -262,6 +262,7 @@ export function ExchangeClient({
   const [copied, setCopied] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
+  const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [confirmingDraw, setConfirmingDraw] = useState(false);
   const [showOutOfBudgetReceiverGames, setShowOutOfBudgetReceiverGames] =
     useState(false);
@@ -422,6 +423,7 @@ export function ExchangeClient({
 
   async function handleSync(targetParticipantId?: string) {
     setFeedbackError(null);
+    setFeedbackSuccess(null);
     setBusyAction(targetParticipantId ? `sync:${targetParticipantId}` : "sync");
     try {
       const response = await fetch(`/api/exchanges/${exchange.code}/sync`, {
@@ -432,7 +434,12 @@ export function ExchangeClient({
           : "{}",
       });
       const data = (await response.json()) as {
-        participant?: { id: string; wishlistItems?: WishlistItemView[] };
+        participant?: {
+          id: string;
+          wishlistStatus?: string;
+          wishlistItems?: WishlistItemView[];
+        };
+        totalCount?: number;
         error?: string;
       };
       if (!response.ok) {
@@ -447,6 +454,22 @@ export function ExchangeClient({
           targetParticipantId === exchange.myParticipantId)
       ) {
         setMyWishlistItems(data.participant.wishlistItems);
+      }
+      const status = data.participant?.wishlistStatus;
+      if (status === "SYNCED") {
+        setFeedbackSuccess(
+          `Wishlist sincronizada: ${data.totalCount ?? data.participant?.wishlistItems?.length ?? 0} juegos encontrados.`,
+        );
+      } else if (status === "EMPTY") {
+        setFeedbackSuccess("La wishlist de Steam está vacía; no hay juegos para sincronizar.");
+      } else if (status === "PRIVATE") {
+        setFeedbackError(
+          "Steam no permite leer esta wishlist privada. En Steam, ve a Editar perfil > Configuración de privacidad y cambia Detalles de los juegos a Público; después vuelve a sincronizar.",
+        );
+      } else if (status === "ERROR") {
+        setFeedbackError(
+          "Steam no pudo responder temporalmente. Tus juegos sincronizados se conservaron; inténtalo de nuevo en unos segundos.",
+        );
       }
       await refreshExchange();
     } catch {
@@ -863,6 +886,14 @@ export function ExchangeClient({
             aria-hidden="true"
           />
           <p className="text-step-body font-medium">{feedbackError}</p>
+        </div>
+      )}
+      {feedbackSuccess && (
+        <div
+          role="status"
+          className="mt-6 rounded-md border border-[var(--forest)]/30 bg-[var(--forest)]/5 px-4 py-3 text-[var(--forest)]"
+        >
+          <p className="text-step-body font-medium">{feedbackSuccess}</p>
         </div>
       )}
 

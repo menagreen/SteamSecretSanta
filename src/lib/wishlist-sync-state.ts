@@ -4,6 +4,12 @@ export interface WishlistItemPreference {
   isHidden: boolean;
 }
 
+export type WishlistSyncStatus = "SYNCED" | "EMPTY" | "PRIVATE" | "ERROR";
+
+export function shouldReplaceWishlistForStatus(status: WishlistSyncStatus): boolean {
+  return status === "SYNCED" || status === "EMPTY";
+}
+
 export function buildWishlistSyncCreateData<T extends { appId: number }>(
   participantId: string,
   incomingItems: readonly T[],

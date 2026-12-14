@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getOwnerWishlistPage, getWishlistPage, shouldShowWishlistSuggestions } from "../wishlist-view";
-import { buildWishlistSyncCreateData } from "../wishlist-sync-state";
+import { buildWishlistSyncCreateData, shouldReplaceWishlistForStatus } from "../wishlist-sync-state";
 
 const games = Array.from({ length: 25 }, (_, index) => ({
   id: index,
@@ -95,5 +95,15 @@ describe("buildWishlistSyncCreateData", () => {
       isFavorite: true,
       isHidden: true,
     })]);
+  });
+});
+
+describe("shouldReplaceWishlistForStatus", () => {
+  it.each(["SYNCED", "EMPTY"] as const)("replaces rows for %s", (status) => {
+    expect(shouldReplaceWishlistForStatus(status)).toBe(true);
+  });
+
+  it.each(["PRIVATE", "ERROR"] as const)("preserves rows for %s", (status) => {
+    expect(shouldReplaceWishlistForStatus(status)).toBe(false);
   });
 });
