@@ -25,6 +25,12 @@ export async function syncParticipantWishlist({
   const now = new Date();
 
   const updatedParticipant = await prisma.$transaction(async (tx) => {
+    const existingFavorites = await tx.wishlistItem.findMany({
+      where: { participantId, isFavorite: true },
+      select: { appId: true },
+    });
+    const favoriteAppIds = new Set(existingFavorites.map((item) => item.appId));
+
     await tx.wishlistItem.deleteMany({
       where: { participantId },
     });
@@ -41,6 +47,7 @@ export async function syncParticipantWishlist({
           formattedPrice: item.formattedPrice,
           discountPercent: item.discountPercent,
           eligible: item.eligible,
+          isFavorite: favoriteAppIds.has(item.appId),
           storeUrl: item.storeUrl,
         })),
       });
@@ -63,7 +70,11 @@ export async function syncParticipantWishlist({
           },
         },
         wishlistItems: {
-          orderBy: [{ eligible: "desc" }, { priceCents: "asc" }],
+          orderBy: [
+            { isFavorite: "desc" },
+            { eligible: "desc" },
+            { priceCents: "asc" },
+          ],
         },
       },
     });

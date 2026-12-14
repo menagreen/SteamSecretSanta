@@ -67,7 +67,21 @@ export async function GET(
     }),
   );
 
+  const myWishlistItems = myParticipant
+    ? await prisma.wishlistItem.findMany({
+        where: { participantId: myParticipant.id },
+        orderBy: [
+          { isFavorite: "desc" },
+          { eligible: "desc" },
+          { priceCents: "asc" },
+        ],
+      })
+    : undefined;
+
   let myAssignment = null;
+  let myIncomingGiftStatus:
+    | { giftScheduled: boolean; giftScheduledAt: Date | null }
+    | undefined = undefined;
   let allAssignments = undefined;
 
   if (exchange.drawnAt && sessionUser) {
@@ -84,7 +98,11 @@ export async function GET(
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
-                orderBy: [{ eligible: "desc" }, { priceCents: "asc" }],
+                orderBy: [
+                  { isFavorite: "desc" },
+                  { eligible: "desc" },
+                  { priceCents: "asc" },
+                ],
               },
             },
           },
@@ -100,7 +118,11 @@ export async function GET(
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
-                orderBy: [{ eligible: "desc" }, { priceCents: "asc" }],
+                orderBy: [
+                  { isFavorite: "desc" },
+                  { eligible: "desc" },
+                  { priceCents: "asc" },
+                ],
               },
             },
           },
@@ -110,9 +132,24 @@ export async function GET(
       if (assignment) {
         myAssignment = {
           id: assignment.id,
+          giftScheduled: assignment.giftScheduled,
+          giftScheduledAt: assignment.giftScheduledAt,
           receiver: assignment.receiver,
         };
       }
+
+      const incoming = await prisma.assignment.findUnique({
+        where: { receiverParticipantId: myParticipant.id },
+        select: {
+          giftScheduled: true,
+          giftScheduledAt: true,
+        },
+      });
+
+      myIncomingGiftStatus = {
+        giftScheduled: Boolean(incoming?.giftScheduled),
+        giftScheduledAt: incoming?.giftScheduledAt ?? null,
+      };
     }
   }
 
@@ -125,7 +162,9 @@ export async function GET(
       isAdmin,
       isParticipant: myParticipant !== null,
       myParticipantId: myParticipant?.id ?? null,
+      ...(myWishlistItems !== undefined ? { myWishlistItems } : {}),
       ...(myAssignment !== null ? { myAssignment } : {}),
+      ...(myIncomingGiftStatus !== undefined ? { myIncomingGiftStatus } : {}),
       ...(allAssignments !== undefined ? { allAssignments } : {}),
     },
   });
@@ -271,9 +310,34 @@ export async function PATCH(
     data.eventDate = parsedDate;
   }
 
-  const updated = await prisma.exchange.update({
-    where: { id: exchange.id },
-    data,
+  const updated = await prisma.$transaction(async (tx) => {
+    const nextExchange = await tx.exchange.update({
+      where: { id: exchange.id },
+      data,
+    });
+
+    if (hasPriceChange) {
+      await tx.wishlistItem.updateMany({
+        where: {
+          participant: { exchangeId: exchange.id },
+          priceCents: { gte: nextMin, lte: nextMax },
+        },
+        data: { eligible: true },
+      });
+      await tx.wishlistItem.updateMany({
+        where: {
+          participant: { exchangeId: exchange.id },
+          OR: [
+            { priceCents: null },
+            { priceCents: { lt: nextMin } },
+            { priceCents: { gt: nextMax } },
+          ],
+        },
+        data: { eligible: false },
+      });
+    }
+
+    return nextExchange;
   });
 
   return NextResponse.json({ exchange: updated });

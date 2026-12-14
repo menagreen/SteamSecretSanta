@@ -551,3 +551,100 @@ export async function fetchSteamWishlistWithPrices(
     items,
   };
 }
+
+export interface SuggestedGame {
+  appId: number;
+  name: string;
+  headerImage: string;
+  priceCents: number;
+  currency: string;
+  discountPercent: number;
+  storeUrl: string;
+}
+
+interface FeaturedCategoryItem {
+  id?: number;
+  type?: number;
+  name?: string;
+  discounted?: boolean;
+  discount_percent?: number;
+  final_price?: number;
+  currency?: string;
+  large_capsule_image?: string;
+  header_image?: string;
+}
+
+export async function fetchPopularGamesInPriceRange(
+  countryCode: string,
+  minPriceCents: number,
+  maxPriceCents: number,
+  limit = 8,
+): Promise<SuggestedGame[]> {
+  const cc = encodeURIComponent(countryCode.trim().toUpperCase() || "US");
+  const url = `https://store.steampowered.com/api/featuredcategories?cc=${cc}&l=spanish`;
+
+  try {
+    const response = await fetch(url, { next: { revalidate: 1800 } });
+    if (!response.ok) {
+      return [];
+    }
+
+    const data = (await response.json()) as {
+      top_sellers?: { items?: FeaturedCategoryItem[] };
+      specials?: { items?: FeaturedCategoryItem[] };
+      new_releases?: { items?: FeaturedCategoryItem[] };
+    };
+
+    const candidates = [
+      ...(data.top_sellers?.items ?? []),
+      ...(data.specials?.items ?? []),
+      ...(data.new_releases?.items ?? []),
+    ];
+
+    const seen = new Set<number>();
+    const results: SuggestedGame[] = [];
+
+    for (const item of candidates) {
+      if (
+        typeof item.id !== "number" ||
+        seen.has(item.id) ||
+        typeof item.final_price !== "number" ||
+        typeof item.name !== "string"
+      ) {
+        continue;
+      }
+
+      if (
+        !filterWishlistItemByPrice(
+          item.final_price,
+          minPriceCents,
+          maxPriceCents,
+        )
+      ) {
+        continue;
+      }
+
+      seen.add(item.id);
+      results.push({
+        appId: item.id,
+        name: item.name,
+        headerImage:
+          item.header_image ??
+          item.large_capsule_image ??
+          `https://shared.fastly.steamstatic.com/store_item_assets/steam/apps/${item.id}/header.jpg`,
+        priceCents: item.final_price,
+        currency: item.currency ?? "USD",
+        discountPercent: item.discount_percent ?? 0,
+        storeUrl: `https://store.steampowered.com/app/${item.id}`,
+      });
+
+      if (results.length >= limit) {
+        break;
+      }
+    }
+
+    return results;
+  } catch {
+    return [];
+  }
+}

@@ -67,6 +67,7 @@ model WishlistItem {
   formattedPrice  String?
   discountPercent Int         @default(0)
   eligible        Boolean     @default(false)
+  isFavorite      Boolean     @default(false)
   storeUrl        String
   participant     Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
 
@@ -81,5 +82,7 @@ model Assignment {
   exchange              Exchange    @relation(fields: [exchangeId], references: [id], onDelete: Cascade)
   giver                 Participant @relation("GiverParticipant", fields: [giverParticipantId], references: [id], onDelete: Cascade)
   receiver              Participant @relation("ReceiverParticipant", fields: [receiverParticipantId], references: [id], onDelete: Cascade)
+  giftScheduled         Boolean     @default(false)
+  giftScheduledAt       DateTime?
   createdAt             DateTime    @default(now())
 }

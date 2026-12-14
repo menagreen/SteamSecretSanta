@@ -35,7 +35,11 @@ async function ExchangeContent({
         include: {
           user: { select: USER_PUBLIC_SELECT },
           wishlistItems: {
-            orderBy: [{ eligible: "desc" }, { priceCents: "asc" }],
+            orderBy: [
+              { isFavorite: "desc" },
+              { eligible: "desc" },
+              { priceCents: "asc" },
+            ],
           },
         },
       },
@@ -81,11 +85,15 @@ async function ExchangeContent({
         formattedPrice: item.formattedPrice,
         discountPercent: item.discountPercent,
         eligible: item.eligible,
+        isFavorite: item.isFavorite,
         storeUrl: item.storeUrl,
       }))
     : [];
 
   let myAssignment: MyAssignmentView | undefined = undefined;
+  let myIncomingGiftStatus:
+    | { giftScheduled: boolean; giftScheduledAt: string | null }
+    | undefined = undefined;
   let allAssignments: AdminAssignmentView[] | undefined = undefined;
 
   if (exchange.drawnAt && sessionUser) {
@@ -100,7 +108,11 @@ async function ExchangeContent({
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
-                orderBy: [{ eligible: "desc" }, { priceCents: "asc" }],
+                orderBy: [
+                  { isFavorite: "desc" },
+                  { eligible: "desc" },
+                  { priceCents: "asc" },
+                ],
               },
             },
           },
@@ -108,6 +120,10 @@ async function ExchangeContent({
       });
       allAssignments = rawAll.map((a) => ({
         id: a.id,
+        giftScheduled: a.giftScheduled,
+        giftScheduledAt: a.giftScheduledAt
+          ? a.giftScheduledAt.toISOString()
+          : null,
         giver: { id: a.giver.id, user: a.giver.user },
         receiver: {
           id: a.receiver.id,
@@ -125,7 +141,11 @@ async function ExchangeContent({
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
-                orderBy: [{ eligible: "desc" }, { priceCents: "asc" }],
+                orderBy: [
+                  { isFavorite: "desc" },
+                  { eligible: "desc" },
+                  { priceCents: "asc" },
+                ],
               },
             },
           },
@@ -134,6 +154,10 @@ async function ExchangeContent({
       if (rawMy) {
         myAssignment = {
           id: rawMy.id,
+          giftScheduled: rawMy.giftScheduled,
+          giftScheduledAt: rawMy.giftScheduledAt
+            ? rawMy.giftScheduledAt.toISOString()
+            : null,
           receiver: {
             id: rawMy.receiver.id,
             user: rawMy.receiver.user,
@@ -141,6 +165,20 @@ async function ExchangeContent({
           },
         };
       }
+
+      const incoming = await prisma.assignment.findUnique({
+        where: { receiverParticipantId: myParticipant.id },
+        select: {
+          giftScheduled: true,
+          giftScheduledAt: true,
+        },
+      });
+      myIncomingGiftStatus = {
+        giftScheduled: Boolean(incoming?.giftScheduled),
+        giftScheduledAt: incoming?.giftScheduledAt
+          ? incoming.giftScheduledAt.toISOString()
+          : null,
+      };
     }
   }
 
@@ -176,6 +214,7 @@ async function ExchangeContent({
     isParticipant: myParticipant !== null,
     myParticipantId: myParticipant?.id ?? null,
     ...(myAssignment ? { myAssignment } : {}),
+    ...(myIncomingGiftStatus ? { myIncomingGiftStatus } : {}),
     ...(allAssignments ? { allAssignments } : {}),
   };
 
