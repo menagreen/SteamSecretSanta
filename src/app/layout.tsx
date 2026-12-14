@@ -18,17 +18,35 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "Intercambio Steam | Amigo secreto navideño",
+  title: "Steam Secret Santa | Intercambio navideño en Steam",
   description:
     "Organiza tu intercambio navideño en Steam con listas de deseos sincronizadas y rangos de precio automáticos.",
 };
+
+const THEME_INIT_SCRIPT = `
+(function() {
+  try {
+    var stored = localStorage.getItem('theme');
+    var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+    if (stored === 'dark' || (!stored && prefersDark)) {
+      document.documentElement.classList.add('dark');
+    } else {
+      document.documentElement.classList.remove('dark');
+    }
+  } catch (e) {}
+})();
+`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="es"
+      suppressHydrationWarning
       className={`${fraunces.variable} ${plusJakarta.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="flex min-h-full flex-col bg-[var(--bg)] text-[var(--text)]">
         <Suspense fallback={<Navbar user={null} />}>
           <NavbarServer />

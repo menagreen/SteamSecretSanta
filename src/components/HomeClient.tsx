@@ -66,7 +66,7 @@ export function HomeClient({ user, initialExchanges }: HomeClientProps) {
           <div className="mt-8 flex justify-center">
             <a
               href="/api/auth/steam/login"
-              className="text-step-body ui-transition inline-flex items-center gap-2.5 rounded-md bg-[var(--crimson)] px-6 py-3.5 font-semibold text-white hover:bg-[var(--crimson-hover)]"
+              className="text-step-body ui-transition inline-flex items-center gap-2.5 rounded-md bg-[var(--crimson-surface)] px-6 py-3.5 font-semibold text-white hover:bg-[var(--crimson-hover)]"
             >
               <span>Iniciar sesión con Steam</span>
               <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -76,7 +76,7 @@ export function HomeClient({ user, initialExchanges }: HomeClientProps) {
 
         {/* Visual preview stage */}
         <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
-          <div className="overflow-hidden rounded-xl bg-[var(--forest)] px-6 py-8 text-[var(--forest-ink)] sm:px-10 sm:py-10">
+          <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--reveal-bg)] px-6 py-8 text-[var(--reveal-ink)] sm:px-10 sm:py-10">
             <div className="flex flex-col gap-6 border-b border-white/15 pb-6 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <h2 className="font-display text-[1.5rem] leading-tight font-semibold tracking-[-0.02em]">
@@ -299,7 +299,7 @@ export function HomeClient({ user, initialExchanges }: HomeClientProps) {
               />
               <button
                 type="submit"
-                className="text-step-body ui-transition inline-flex cursor-pointer items-center justify-center rounded-md bg-[var(--forest)] px-5 py-2 font-medium text-[var(--forest-ink)] hover:bg-[var(--crimson)]"
+                className="text-step-body ui-transition inline-flex cursor-pointer items-center justify-center rounded-md bg-[var(--forest)] px-5 py-2 font-medium text-[var(--forest-ink)] hover:bg-[var(--crimson-surface)] hover:text-white"
               >
                 Abrir intercambio
               </button>
@@ -544,7 +544,7 @@ export function HomeClient({ user, initialExchanges }: HomeClientProps) {
               <button
                 type="submit"
                 disabled={creating}
-                className="text-step-body ui-transition w-full cursor-pointer rounded-md bg-[var(--crimson)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                className="text-step-body ui-transition w-full cursor-pointer rounded-md bg-[var(--crimson-surface)] px-5 py-2.5 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {creating ? "Creando intercambio..." : "Crear intercambio"}
               </button>

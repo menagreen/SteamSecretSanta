@@ -1,6 +1,9 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
+  color-scheme: light;
   --bg: #f6f7f4;
   --surface: #ffffff;
   --surface-muted: #ecefe8;
@@ -9,11 +12,36 @@
   --text-muted: #4a5d57;
   --forest: #123524;
   --forest-ink: #f6f7f4;
+  --forest-hover: #0d271a;
   --crimson: #b91c1c;
+  --crimson-surface: #b91c1c;
   --crimson-hover: #991b1b;
   --gold: #b48327;
   --gold-text: #8a6116;
   --gold-on-dark: #e2b857;
+  --reveal-bg: #123524;
+  --reveal-ink: #f6f7f4;
+}
+
+html.dark {
+  color-scheme: dark;
+  --bg: #0b1714;
+  --surface: #12231e;
+  --surface-muted: #182e28;
+  --border: rgba(241, 245, 242, 0.12);
+  --text: #f1f5f2;
+  --text-muted: #9fb3ac;
+  --forest: #34d399;
+  --forest-ink: #0b1714;
+  --forest-hover: #2bb884;
+  --crimson: #ef4444;
+  --crimson-surface: #dc2626;
+  --crimson-hover: #b91c1c;
+  --gold: #e5b84b;
+  --gold-text: #e5b84b;
+  --gold-on-dark: #e5b84b;
+  --reveal-bg: #142e26;
+  --reveal-ink: #f1f5f2;
 }
 
 @theme inline {
