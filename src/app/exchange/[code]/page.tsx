@@ -86,6 +86,7 @@ async function ExchangeContent({
         discountPercent: item.discountPercent,
         eligible: item.eligible,
         isFavorite: item.isFavorite,
+        isHidden: item.isHidden,
         storeUrl: item.storeUrl,
       }))
     : [];
@@ -108,6 +109,7 @@ async function ExchangeContent({
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
+                where: { isHidden: false },
                 orderBy: [
                   { isFavorite: "desc" },
                   { eligible: "desc" },
@@ -141,6 +143,7 @@ async function ExchangeContent({
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
+                where: { isHidden: false },
                 orderBy: [
                   { isFavorite: "desc" },
                   { eligible: "desc" },
@@ -206,8 +209,8 @@ async function ExchangeContent({
         ? p.wishlistSyncedAt.toISOString()
         : null,
       user: p.user,
-      wishlistCount: wishlistItems.length,
-      eligibleWishlistCount: wishlistItems.filter((item) => item.eligible)
+      wishlistCount: wishlistItems.filter((item) => !item.isHidden).length,
+      eligibleWishlistCount: wishlistItems.filter((item) => !item.isHidden && item.eligible)
         .length,
     })),
     isAdmin,

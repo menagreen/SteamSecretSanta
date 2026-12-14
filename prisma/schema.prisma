@@ -68,6 +68,7 @@ model WishlistItem {
   discountPercent Int         @default(0)
   eligible        Boolean     @default(false)
   isFavorite      Boolean     @default(false)
+  isHidden        Boolean     @default(false)
   storeUrl        String
   participant     Participant @relation(fields: [participantId], references: [id], onDelete: Cascade)
 

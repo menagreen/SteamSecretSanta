@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getWishlistPage, shouldShowWishlistSuggestions } from "../wishlist-view";
+import { getOwnerWishlistPage, getWishlistPage, shouldShowWishlistSuggestions } from "../wishlist-view";
+import { buildWishlistSyncCreateData } from "../wishlist-sync-state";
 
 const games = Array.from({ length: 25 }, (_, index) => ({
   id: index,
@@ -27,11 +28,72 @@ describe("getWishlistPage", () => {
     expect(result.page).toBe(2);
     expect(result.items).toHaveLength(5);
   });
+
+  it("supports explicit descending price order", () => {
+    const result = getWishlistPage(games, true, 1, 20, "desc");
+
+    expect(result.items.map((game) => game.priceCents)).toEqual(
+      [...result.items.map((game) => game.priceCents)].sort((a, b) => b - a),
+    );
+  });
+
+  it("excludes hidden items unless the owner requests hidden items", () => {
+    const items = [
+      { id: "visible", eligible: true, priceCents: 100, isHidden: false },
+      { id: "hidden", eligible: true, priceCents: 50, isHidden: true },
+    ];
+
+    expect(getWishlistPage(items, true, 1).items.map((item) => item.id)).toEqual([
+      "visible",
+    ]);
+    expect(getWishlistPage(items, true, 1, 20, "asc", true).items.map((item) => item.id)).toEqual([
+      "hidden",
+      "visible",
+    ]);
+  });
+
+  it("shows all hidden items in the owner restore view, including out-of-budget games", () => {
+    const items = [
+      { id: "visible", eligible: true, priceCents: 100, isHidden: false },
+      { id: "hidden-out-of-budget", eligible: false, priceCents: 200, isHidden: true },
+    ];
+
+    expect(getOwnerWishlistPage(items, true, false, 1, "asc").items.map((item) => item.id)).toEqual([
+      "hidden-out-of-budget",
+    ]);
+  });
 });
 
 describe("shouldShowWishlistSuggestions", () => {
   it("shows suggestions only when the target has no wishlist games", () => {
     expect(shouldShowWishlistSuggestions([])).toBe(true);
     expect(shouldShowWishlistSuggestions([{ id: "one" }])).toBe(false);
+  });
+});
+
+describe("buildWishlistSyncCreateData", () => {
+  it("includes preserved favorite and hidden flags in createMany data", () => {
+    const rows = buildWishlistSyncCreateData(
+      "participant-1",
+      [{
+        appId: 10,
+        name: "Game",
+        headerImage: null,
+        priceCents: 1000,
+        currency: "MXN",
+        formattedPrice: "$10.00",
+        discountPercent: 0,
+        eligible: true,
+        storeUrl: "https://store.steampowered.com/app/10",
+      }],
+      [{ appId: 10, isFavorite: true, isHidden: true }],
+    );
+
+    expect(rows).toEqual([expect.objectContaining({
+      participantId: "participant-1",
+      appId: 10,
+      isFavorite: true,
+      isHidden: true,
+    })]);
   });
 });

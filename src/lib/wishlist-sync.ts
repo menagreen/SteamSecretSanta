@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { fetchSteamWishlistWithPrices } from "@/lib/steam";
+import { buildWishlistSyncCreateData } from "@/lib/wishlist-sync-state";
 
 export interface SyncParticipantWishlistParams {
   participantId: string;
@@ -25,11 +26,10 @@ export async function syncParticipantWishlist({
   const now = new Date();
 
   const updatedParticipant = await prisma.$transaction(async (tx) => {
-    const existingFavorites = await tx.wishlistItem.findMany({
-      where: { participantId, isFavorite: true },
-      select: { appId: true },
+    const existingItems = await tx.wishlistItem.findMany({
+      where: { participantId },
+      select: { appId: true, isFavorite: true, isHidden: true },
     });
-    const favoriteAppIds = new Set(existingFavorites.map((item) => item.appId));
 
     await tx.wishlistItem.deleteMany({
       where: { participantId },
@@ -37,19 +37,7 @@ export async function syncParticipantWishlist({
 
     if (result.items.length > 0) {
       await tx.wishlistItem.createMany({
-        data: result.items.map((item) => ({
-          participantId,
-          appId: item.appId,
-          name: item.name,
-          headerImage: item.headerImage,
-          priceCents: item.priceCents,
-          currency: item.currency,
-          formattedPrice: item.formattedPrice,
-          discountPercent: item.discountPercent,
-          eligible: item.eligible,
-          isFavorite: favoriteAppIds.has(item.appId),
-          storeUrl: item.storeUrl,
-        })),
+        data: buildWishlistSyncCreateData(participantId, result.items, existingItems),
       });
     }
 

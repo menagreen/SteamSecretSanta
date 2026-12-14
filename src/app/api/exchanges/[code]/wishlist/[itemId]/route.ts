@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 
 interface PatchWishlistItemBody {
   isFavorite?: unknown;
+  isHidden?: unknown;
 }
 
 export async function PATCH(
@@ -59,12 +60,19 @@ export async function PATCH(
     );
   }
 
+  if (body.isHidden !== undefined && typeof body.isHidden !== "boolean") {
+    return NextResponse.json({ error: "isHidden must be a boolean." }, { status: 400 });
+  }
+
   const nextIsFavorite =
     typeof body.isFavorite === "boolean" ? body.isFavorite : !item.isFavorite;
 
   const updated = await prisma.wishlistItem.update({
     where: { id: item.id },
-    data: { isFavorite: nextIsFavorite },
+    data: {
+      ...(body.isFavorite !== undefined ? { isFavorite: nextIsFavorite } : {}),
+      ...(typeof body.isHidden === "boolean" ? { isHidden: body.isHidden } : {}),
+    },
   });
 
   return NextResponse.json({ item: updated });

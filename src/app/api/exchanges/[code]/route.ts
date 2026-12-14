@@ -42,6 +42,7 @@ export async function GET(
             select: {
               id: true,
               eligible: true,
+              isHidden: true,
             },
           },
         },
@@ -62,8 +63,8 @@ export async function GET(
   const formattedParticipants = exchange.participants.map(
     ({ wishlistItems, ...participant }) => ({
       ...participant,
-      wishlistCount: wishlistItems.length,
-      eligibleWishlistCount: wishlistItems.filter((item) => item.eligible).length,
+      wishlistCount: wishlistItems.filter((item) => !item.isHidden).length,
+      eligibleWishlistCount: wishlistItems.filter((item) => !item.isHidden && item.eligible).length,
     }),
   );
 
@@ -98,6 +99,7 @@ export async function GET(
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
+                where: { isHidden: false },
                 orderBy: [
                   { isFavorite: "desc" },
                   { eligible: "desc" },
@@ -118,6 +120,7 @@ export async function GET(
             include: {
               user: { select: USER_PUBLIC_SELECT },
               wishlistItems: {
+                where: { isHidden: false },
                 orderBy: [
                   { isFavorite: "desc" },
                   { eligible: "desc" },

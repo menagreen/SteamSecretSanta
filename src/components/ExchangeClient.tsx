@@ -24,7 +24,7 @@ import {
 } from "@/lib/format";
 import type { NavbarUser } from "@/components/Navbar";
 import type { SuggestedGame } from "@/lib/steam";
-import { getWishlistPage, shouldShowWishlistSuggestions } from "@/lib/wishlist-view";
+import { getOwnerWishlistPage, getWishlistPage, shouldShowWishlistSuggestions } from "@/lib/wishlist-view";
 
 export interface PublicUser {
   id: string;
@@ -45,6 +45,7 @@ export interface WishlistItemView {
   discountPercent: number;
   eligible: boolean;
   isFavorite: boolean;
+  isHidden: boolean;
   storeUrl: string;
 }
 
@@ -123,12 +124,16 @@ function WishlistGameRow({
   onToggleFavorite,
   togglingFavorite = false,
   showFavoriteIndicator = false,
+  onToggleHidden,
+  togglingHidden = false,
 }: {
   item: WishlistItemView;
   dark?: boolean;
   onToggleFavorite?: (item: WishlistItemView) => void;
   togglingFavorite?: boolean;
   showFavoriteIndicator?: boolean;
+  onToggleHidden?: (item: WishlistItemView) => void;
+  togglingHidden?: boolean;
 }) {
   return (
     <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
@@ -216,6 +221,17 @@ function WishlistGameRow({
           </button>
         )}
 
+        {onToggleHidden && (
+          <button
+            type="button"
+            onClick={() => onToggleHidden(item)}
+            disabled={togglingHidden}
+            className="text-step-meta ui-transition inline-flex cursor-pointer items-center rounded-md border border-[var(--border)] px-3 py-1.5 font-medium text-[var(--text)] disabled:opacity-60"
+          >
+            {item.isHidden ? "Restaurar" : "Ocultar"}
+          </button>
+        )}
+
         <a
           href={item.storeUrl}
           target="_blank"
@@ -250,6 +266,11 @@ export function ExchangeClient({
   const [showOutOfBudgetReceiverGames, setShowOutOfBudgetReceiverGames] =
     useState(false);
   const [receiverWishlistPage, setReceiverWishlistPage] = useState(1);
+  const [ownerWishlistPageNumber, setOwnerWishlistPageNumber] = useState(1);
+  const [ownerSortDirection, setOwnerSortDirection] = useState<"asc" | "desc">("asc");
+  const [receiverSortDirection, setReceiverSortDirection] = useState<"asc" | "desc">("asc");
+  const [showHiddenOwnerGames, setShowHiddenOwnerGames] = useState(false);
+  const [showOutOfBudgetOwnerGames, setShowOutOfBudgetOwnerGames] = useState(false);
   const [loadedReceiverSuggestions, setLoadedReceiverSuggestions] = useState<{
     key: string;
     games: SuggestedGame[];
@@ -277,9 +298,6 @@ export function ExchangeClient({
 
   const confirmedCount = exchange.participants.filter((p) => p.confirmed).length;
 
-  const eligibleMyGames = myWishlistItems.filter((item) => item.eligible);
-  const otherMyGames = myWishlistItems.filter((item) => !item.eligible);
-
   const targetWishlistItems = exchange.myAssignment?.receiver.wishlistItems ?? [];
   const receiverSuggestionsKey = exchange.myAssignment
     ? `${exchange.code}:${exchange.myAssignment.id}`
@@ -292,6 +310,15 @@ export function ExchangeClient({
     targetWishlistItems,
     showOutOfBudgetReceiverGames,
     receiverWishlistPage,
+    20,
+    receiverSortDirection,
+  );
+  const ownerWishlistPage = getOwnerWishlistPage(
+    myWishlistItems,
+    showHiddenOwnerGames,
+    showOutOfBudgetOwnerGames,
+    ownerWishlistPageNumber,
+    ownerSortDirection,
   );
 
   useEffect(() => {
@@ -585,6 +612,49 @@ export function ExchangeClient({
         ),
       );
       setFeedbackError("Error de conexión al actualizar favorito.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleToggleHidden(item: WishlistItemView) {
+    const nextValue = !item.isHidden;
+    let updateSucceeded = false;
+    setMyWishlistItems((previous) =>
+      previous.map((entry) => entry.id === item.id ? { ...entry, isHidden: nextValue } : entry),
+    );
+    setBusyAction(`hidden:${item.id}`);
+    try {
+      const response = await fetch(`/api/exchanges/${exchange.code}/wishlist/${item.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isHidden: nextValue }),
+      });
+      const data = (await response.json()) as { item?: { isHidden: boolean }; error?: string };
+      if (!response.ok) {
+        setMyWishlistItems((previous) => previous.map((entry) =>
+          entry.id === item.id ? { ...entry, isHidden: item.isHidden } : entry,
+        ));
+        setFeedbackError(data.error ?? "No se pudo actualizar el estado del juego.");
+        return;
+      }
+      updateSucceeded = true;
+      if (data.item) {
+        setMyWishlistItems((previous) => previous.map((entry) =>
+          entry.id === item.id ? { ...entry, isHidden: data.item!.isHidden } : entry,
+        ));
+      }
+      setOwnerWishlistPageNumber(1);
+      await refreshExchange();
+    } catch {
+      if (!updateSucceeded) {
+        setMyWishlistItems((previous) => previous.map((entry) =>
+          entry.id === item.id ? { ...entry, isHidden: item.isHidden } : entry,
+        ));
+        setFeedbackError("Error de conexión al actualizar el juego.");
+      } else {
+        setFeedbackError("El cambio se guardó, pero no se pudo actualizar la vista.");
+      }
     } finally {
       setBusyAction(null);
     }
@@ -902,19 +972,28 @@ export function ExchangeClient({
                 Juegos de su lista de deseos ({targetWishlistPage.totalCount})
               </h3>
               {targetWishlistItems.length > 0 && (
-                <button
-                  type="button"
-                  aria-pressed={showOutOfBudgetReceiverGames}
-                  onClick={() => {
-                    setShowOutOfBudgetReceiverGames((show) => !show);
-                    setReceiverWishlistPage(1);
-                  }}
-                  className="text-step-meta rounded-md border border-white/30 bg-white/10 px-3 py-1.5 font-medium text-[var(--reveal-ink)] hover:border-white"
-                >
-                  {showOutOfBudgetReceiverGames
-                    ? "Ocultar juegos fuera del presupuesto"
-                    : "Mostrar juegos fuera del presupuesto"}
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    aria-pressed={showOutOfBudgetReceiverGames}
+                    onClick={() => {
+                      setShowOutOfBudgetReceiverGames((show) => !show);
+                      setReceiverWishlistPage(1);
+                    }}
+                    className="text-step-meta rounded-md border border-white/30 bg-white/10 px-3 py-1.5 font-medium text-[var(--reveal-ink)] hover:border-white"
+                  >
+                    {showOutOfBudgetReceiverGames
+                      ? "Ocultar juegos fuera del presupuesto"
+                      : "Mostrar juegos fuera del presupuesto"}
+                  </button>
+                  <label className="text-step-meta flex items-center gap-2 text-white/90">
+                    Precio
+                    <select value={receiverSortDirection} onChange={(event) => { setReceiverSortDirection(event.target.value as "asc" | "desc"); setReceiverWishlistPage(1); }} className="rounded border border-white/30 bg-[#14241f] px-2 py-1">
+                      <option value="asc">Menor a mayor</option>
+                      <option value="desc">Mayor a menor</option>
+                    </select>
+                  </label>
+                </div>
               )}
             </div>
 
@@ -1124,57 +1203,52 @@ export function ExchangeClient({
               </div>
             )}
 
-          {/* My synced wishlist items */}
           {exchange.isParticipant && myWishlistItems.length > 0 && (
-            <div className="mt-6 space-y-6 border-t border-[var(--border)] pt-6">
-              <div>
+            <div className="mt-6 border-t border-[var(--border)] pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-step-heading tabular-nums font-semibold text-[var(--forest)]">
-                  Juegos dentro del presupuesto ({eligibleMyGames.length})
+                  {showHiddenOwnerGames ? "Juegos ocultos" : "Tu wishlist"} ({ownerWishlistPage.totalCount})
                 </h3>
-                {eligibleMyGames.length === 0 ? (
-                  <p className="text-step-body mt-2 text-[var(--text-muted)]">
-                    Ninguno de tus juegos en wishlist entra en el rango de{" "}
-                    {formatPriceCents(
-                      exchange.minPriceCents,
-                      exchange.currency,
-                    )}{" "}
-                    a{" "}
-                    {formatPriceCents(
-                      exchange.maxPriceCents,
-                      exchange.currency,
-                    )}
-                    .
-                  </p>
-                ) : (
-                  <ul className="mt-2 divide-y divide-[var(--border)]">
-                    {eligibleMyGames.map((item) => (
-                      <WishlistGameRow
-                        key={item.id}
-                        item={item}
-                        onToggleFavorite={handleToggleFavorite}
-                        togglingFavorite={busyAction === `favorite:${item.id}`}
-                      />
-                    ))}
-                  </ul>
-                )}
-              </div>
-
-              {otherMyGames.length > 0 && (
-                <div className="border-t border-[var(--border)] pt-6">
-                  <h3 className="text-step-heading tabular-nums font-semibold text-[var(--text-muted)]">
-                    Fuera de presupuesto o sin precio ({otherMyGames.length})
-                  </h3>
-                  <ul className="mt-2 divide-y divide-[var(--border)] opacity-80">
-                    {otherMyGames.map((item) => (
-                      <WishlistGameRow
-                        key={item.id}
-                        item={item}
-                        onToggleFavorite={handleToggleFavorite}
-                        togglingFavorite={busyAction === `favorite:${item.id}`}
-                      />
-                    ))}
-                  </ul>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => { setShowHiddenOwnerGames((hidden) => !hidden); setOwnerWishlistPageNumber(1); }} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5">
+                    {showHiddenOwnerGames ? "Ver juegos visibles" : `Ver ocultos (${myWishlistItems.filter((item) => item.isHidden).length})`}
+                  </button>
+                  {!showHiddenOwnerGames && <button type="button" aria-pressed={showOutOfBudgetOwnerGames} onClick={() => { setShowOutOfBudgetOwnerGames((show) => !show); setOwnerWishlistPageNumber(1); }} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5">
+                    {showOutOfBudgetOwnerGames ? "Solo dentro del presupuesto" : "Incluir fuera del presupuesto"}
+                  </button>}
+                  <label className="text-step-meta flex items-center gap-2 text-[var(--text)]">
+                    Precio
+                    <select value={ownerSortDirection} onChange={(event) => { setOwnerSortDirection(event.target.value as "asc" | "desc"); setOwnerWishlistPageNumber(1); }} className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1">
+                      <option value="asc">Menor a mayor</option>
+                      <option value="desc">Mayor a menor</option>
+                    </select>
+                  </label>
                 </div>
+              </div>
+              {ownerWishlistPage.items.length === 0 ? (
+                <p className="text-step-body mt-3 text-[var(--text-muted)]">
+                  {showHiddenOwnerGames ? "No tienes juegos ocultos." : "No hay juegos en esta vista."}
+                </p>
+              ) : (
+                <ul className="mt-2 divide-y divide-[var(--border)]">
+                  {ownerWishlistPage.items.map((item) => (
+                    <WishlistGameRow
+                      key={item.id}
+                      item={item}
+                      onToggleFavorite={handleToggleFavorite}
+                      togglingFavorite={busyAction === `favorite:${item.id}`}
+                      onToggleHidden={handleToggleHidden}
+                      togglingHidden={busyAction === `hidden:${item.id}`}
+                    />
+                  ))}
+                </ul>
+              )}
+              {ownerWishlistPage.pageCount > 1 && (
+                <nav aria-label="Paginación de tu wishlist" className="mt-3 flex items-center justify-between">
+                  <button type="button" disabled={ownerWishlistPage.page === 1} onClick={() => setOwnerWishlistPageNumber((page) => page - 1)} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40">Anterior</button>
+                  <span className="text-step-meta">Página {ownerWishlistPage.page} de {ownerWishlistPage.pageCount}</span>
+                  <button type="button" disabled={ownerWishlistPage.page === ownerWishlistPage.pageCount} onClick={() => setOwnerWishlistPageNumber((page) => page + 1)} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40">Siguiente</button>
+                </nav>
               )}
             </div>
           )}
