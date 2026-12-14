@@ -31,7 +31,7 @@ A participant reported that sync appears to do nothing although POST returns HTT
 - Strict TDD evidence: focused tests were added first; `npm test -- --run src/lib/__tests__/wishlist-view.test.ts` failed with 4 expected missing-helper failures (7 passed), then implementation was added.
 - Verification: `npm test` — PASS (3 files, 27 tests); `npx tsc --noEmit` — PASS; `npm run lint` — PASS with 5 existing warnings (unused `_rawParticipants` in `src/app/api/exchanges/[code]/route.ts`; `<img>` warnings in `ExchangeClient.tsx` and `Navbar.tsx`).
 - Work-unit commit: `f789e32` (`fix(wishlist): surface sync results and preserve data on failure`). Parent spot-check `npm test` also passed 27/27.
-- Delivery: user previously authorized pushes to origin/main and production deployment through linked Vercel terminal session. Next: push feature branch, fast-forward and push `main`, deploy production, verify readiness.
+- Delivery: feature branch `fix/wishlist-sync-feedback` pushed to `origin`; `main` fast-forwarded and pushed to commit `5202bba`. Production deployment `dpl_BLxcGghb6cXFiFbc4V7LEHTGuyZd` is READY and aliased to `https://steam-secret-santa-seven.vercel.app`. Build logs confirm TypeScript completed and the database is in sync; authenticated `vercel curl` returned the site successfully.
 - Engram mirror remains pending: project `steamsecretsanta` is unavailable in the MCP store and the session has no registered writable identity.
 
 ## Relevant Files
