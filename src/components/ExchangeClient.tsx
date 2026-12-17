@@ -11,6 +11,7 @@ import {
   Pencil,
   RefreshCw,
   Shuffle,
+  Sparkles,
   Star,
   Trash2,
   UserCheck,
@@ -23,7 +24,14 @@ import {
   formatWishlistStatus,
 } from "@/lib/format";
 import type { NavbarUser } from "@/components/Navbar";
+import { DrawRouletteOverlay } from "@/components/DrawRouletteOverlay";
 import type { SuggestedGame } from "@/lib/steam";
+import {
+  getRevealStorageKey,
+  hasSeenDrawReveal,
+  markDrawRevealSeen,
+  type RouletteParticipant,
+} from "@/lib/draw-roulette";
 import { getOwnerWishlistPage, getWishlistPage, shouldShowWishlistSuggestions } from "@/lib/wishlist-view";
 
 export interface PublicUser {
@@ -276,6 +284,7 @@ export function ExchangeClient({
     key: string;
     games: SuggestedGame[];
   } | null>(null);
+  const [isRouletteOpen, setIsRouletteOpen] = useState(false);
 
   const [editingExchange, setEditingExchange] = useState(false);
   const [editTitle, setEditTitle] = useState(initialExchange.title);
@@ -298,6 +307,54 @@ export function ExchangeClient({
     : null;
 
   const confirmedCount = exchange.participants.filter((p) => p.confirmed).length;
+
+  const revealKey =
+    user && exchange.drawnAt && exchange.myAssignment
+      ? getRevealStorageKey(
+          exchange.code,
+          exchange.myAssignment.id,
+          exchange.drawnAt,
+        )
+      : null;
+
+  const rouletteParticipants: RouletteParticipant[] = exchange.participants
+    .filter((p) => p.confirmed)
+    .map((p) => ({
+      id: p.id,
+      personaName: p.user.personaName,
+      avatarUrl: p.user.avatarUrl,
+    }));
+
+  const rouletteWinner: RouletteParticipant | null = exchange.myAssignment
+    ? {
+        id: exchange.myAssignment.receiver.id,
+        personaName: exchange.myAssignment.receiver.user.personaName,
+        avatarUrl: exchange.myAssignment.receiver.user.avatarUrl,
+      }
+    : null;
+
+  useEffect(() => {
+    if (!revealKey) return;
+
+    let active = true;
+    const rafId = window.requestAnimationFrame(() => {
+      if (active && !hasSeenDrawReveal(window.localStorage, revealKey)) {
+        setIsRouletteOpen(true);
+      }
+    });
+
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(rafId);
+    };
+  }, [revealKey]);
+
+  function handleCloseRoulette() {
+    if (revealKey) {
+      markDrawRevealSeen(window.localStorage, revealKey);
+    }
+    setIsRouletteOpen(false);
+  }
 
   const targetWishlistItems = exchange.myAssignment?.receiver.wishlistItems ?? [];
   const receiverSuggestionsKey = exchange.myAssignment
@@ -993,6 +1050,15 @@ export function ExchangeClient({
                     <span>Marcar regalo como programado</span>
                   </>
                 )}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setIsRouletteOpen(true)}
+                className="text-step-meta ui-transition inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-white/25 bg-transparent px-3 py-2 font-medium text-white/85 hover:border-white/60 hover:text-[var(--reveal-ink)]"
+              >
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Ver ruleta de nuevo</span>
               </button>
             </div>
           </div>
@@ -1727,6 +1793,16 @@ export function ExchangeClient({
             </div>
           )}
         </section>
+      )}
+
+      {user && exchange.drawnAt && rouletteWinner && (
+        <DrawRouletteOverlay
+          isOpen={isRouletteOpen}
+          exchangeTitle={exchange.title}
+          participants={rouletteParticipants}
+          winner={rouletteWinner}
+          onClose={handleCloseRoulette}
+        />
       )}
     </div>
   );
