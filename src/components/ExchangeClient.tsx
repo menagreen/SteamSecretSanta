@@ -10,6 +10,7 @@ import {
   Gift,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Shuffle,
   Sparkles,
   Star,
@@ -272,6 +273,7 @@ export function ExchangeClient({
   const [feedbackError, setFeedbackError] = useState<string | null>(null);
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [confirmingDraw, setConfirmingDraw] = useState(false);
+  const [confirmingCancelDraw, setConfirmingCancelDraw] = useState(false);
   const [showOutOfBudgetReceiverGames, setShowOutOfBudgetReceiverGames] =
     useState(false);
   const [receiverWishlistPage, setReceiverWishlistPage] = useState(1);
@@ -633,6 +635,32 @@ export function ExchangeClient({
       await refreshExchange();
     } catch {
       setFeedbackError("Error de conexión al realizar el sorteo.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleCancelDraw() {
+    setFeedbackError(null);
+    setFeedbackSuccess(null);
+    setBusyAction("cancel-draw");
+    try {
+      const response = await fetch(`/api/exchanges/${exchange.code}/draw`, {
+        method: "DELETE",
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setFeedbackError(data.error ?? "No se pudo cancelar el sorteo.");
+        return;
+      }
+      setConfirmingCancelDraw(false);
+      setIsRouletteOpen(false);
+      await refreshExchange();
+      setFeedbackSuccess(
+        "Sorteo cancelado. Se eliminaron las asignaciones y se reabrió el registro.",
+      );
+    } catch {
+      setFeedbackError("Error de conexión al cancelar el sorteo.");
     } finally {
       setBusyAction(null);
     }
@@ -1688,7 +1716,7 @@ export function ExchangeClient({
                   <div className="flex flex-col gap-3 rounded-md border border-[var(--crimson)]/30 bg-[var(--crimson)]/5 p-4 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-step-body font-medium text-[var(--text)]">
                       ¿Confirmas realizar el sorteo ahora? Esta acción cerrará
-                      el registro y no se puede deshacer.
+                      el registro hasta que el organizador cancele el sorteo.
                     </p>
                     <div className="flex shrink-0 items-center gap-3">
                       <button
@@ -1789,6 +1817,54 @@ export function ExchangeClient({
                     })}
                   </tbody>
                 </table>
+              </div>
+
+              <div className="mt-5 border-t border-[var(--border)] pt-5">
+                {!confirmingCancelDraw ? (
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-step-body text-[var(--text-muted)]">
+                      ¿Necesitas ajustar participantes? Puedes cancelar el
+                      sorteo para eliminar las asignaciones y reabrir el
+                      registro.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setConfirmingCancelDraw(true)}
+                      disabled={busyAction !== null}
+                      className="text-step-body ui-transition inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md border border-[var(--crimson)]/40 bg-[var(--surface)] px-4 py-2 font-semibold text-[var(--crimson)] hover:bg-[var(--crimson)]/10 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-4 w-4" aria-hidden="true" />
+                      <span>Cancelar sorteo</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex flex-col gap-3 rounded-md border border-[var(--crimson)]/30 bg-[var(--crimson)]/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-step-body font-medium text-[var(--text)]">
+                      ¿Confirmas cancelar el sorteo? Se eliminarán todas las
+                      asignaciones actuales y se reabrirá el registro.
+                    </p>
+                    <div className="flex shrink-0 items-center gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmingCancelDraw(false)}
+                        disabled={busyAction !== null}
+                        className="text-step-meta ui-transition cursor-pointer rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-medium text-[var(--text)] hover:border-[var(--text)]"
+                      >
+                        Volver
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleCancelDraw}
+                        disabled={busyAction !== null}
+                        className="text-step-meta ui-transition cursor-pointer rounded-md bg-[var(--crimson-surface)] px-4 py-2 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        {busyAction === "cancel-draw"
+                          ? "Cancelando..."
+                          : "Confirmar cancelación"}
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             </div>
           )}
