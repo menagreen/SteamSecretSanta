@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 import {
   AlertTriangle,
@@ -264,6 +265,7 @@ export function ExchangeClient({
   initialExchange,
   initialMyWishlistItems,
 }: ExchangeClientProps) {
+  const router = useRouter();
   const [exchange, setExchange] = useState<ExchangeDetail>(initialExchange);
   const [myWishlistItems, setMyWishlistItems] = useState<WishlistItemView[]>(
     initialMyWishlistItems,
@@ -274,6 +276,7 @@ export function ExchangeClient({
   const [feedbackSuccess, setFeedbackSuccess] = useState<string | null>(null);
   const [confirmingDraw, setConfirmingDraw] = useState(false);
   const [confirmingCancelDraw, setConfirmingCancelDraw] = useState(false);
+  const [confirmingDeleteExchange, setConfirmingDeleteExchange] = useState(false);
   const [showOutOfBudgetReceiverGames, setShowOutOfBudgetReceiverGames] =
     useState(false);
   const [receiverWishlistPage, setReceiverWishlistPage] = useState(1);
@@ -661,6 +664,28 @@ export function ExchangeClient({
       );
     } catch {
       setFeedbackError("Error de conexión al cancelar el sorteo.");
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  async function handleDeleteExchange() {
+    setFeedbackError(null);
+    setFeedbackSuccess(null);
+    setBusyAction("delete-exchange");
+    try {
+      const response = await fetch(`/api/exchanges/${exchange.code}`, {
+        method: "DELETE",
+      });
+      const data = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        setFeedbackError(data.error ?? "No se pudo eliminar el intercambio.");
+        return;
+      }
+      router.push("/");
+      router.refresh();
+    } catch {
+      setFeedbackError("Error de conexión al eliminar el intercambio.");
     } finally {
       setBusyAction(null);
     }
@@ -1868,6 +1893,59 @@ export function ExchangeClient({
               </div>
             </div>
           )}
+
+          <div className="mt-6 border-t border-[var(--border)] pt-6">
+            {!confirmingDeleteExchange ? (
+              <div className="flex flex-col gap-3 rounded-md border border-[var(--crimson)]/30 bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
+                <div>
+                  <p className="text-step-body font-medium text-[var(--text)]">
+                    Zona de peligro
+                  </p>
+                  <p className="text-step-meta text-[var(--text-muted)]">
+                    Cierra el intercambio de forma permanente y elimina todos
+                    los participantes, wishlists y asignaciones.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setConfirmingDeleteExchange(true)}
+                  disabled={busyAction !== null}
+                  className="text-step-body ui-transition inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-md border border-[var(--crimson)]/40 bg-[var(--surface)] px-4 py-2 font-semibold text-[var(--crimson)] hover:bg-[var(--crimson)]/10 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
+                  <span>Eliminar intercambio</span>
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-col gap-3 rounded-md border border-[var(--crimson)]/40 bg-[var(--crimson)]/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-step-body font-medium text-[var(--text)]">
+                  ¿Confirmas eliminar este intercambio? Se cerrará de forma
+                  permanente y se borrarán todos los participantes, wishlists y
+                  asignaciones. Esta acción no se puede deshacer.
+                </p>
+                <div className="flex shrink-0 items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setConfirmingDeleteExchange(false)}
+                    disabled={busyAction !== null}
+                    className="text-step-meta ui-transition cursor-pointer rounded-md border border-[var(--border)] bg-[var(--surface)] px-4 py-2 font-medium text-[var(--text)] hover:border-[var(--text)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Volver
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDeleteExchange}
+                    disabled={busyAction !== null}
+                    className="text-step-meta ui-transition cursor-pointer rounded-md bg-[var(--crimson-surface)] px-4 py-2 font-semibold text-white hover:bg-[var(--crimson-hover)] disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    {busyAction === "delete-exchange"
+                      ? "Eliminando..."
+                      : "Confirmar eliminación"}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
         </section>
       )}
 

@@ -345,3 +345,38 @@ export async function PATCH(
 
   return NextResponse.json({ exchange: updated });
 }
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ code: string }> },
+) {
+  const user = await getSessionUser();
+  if (!user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { code } = await context.params;
+  const normalizedCode = code.trim().toUpperCase();
+
+  const exchange = await prisma.exchange.findUnique({
+    where: { code: normalizedCode },
+    select: {
+      id: true,
+      adminId: true,
+    },
+  });
+
+  if (!exchange) {
+    return NextResponse.json({ error: "Exchange not found" }, { status: 404 });
+  }
+
+  if (exchange.adminId !== user.userId) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+
+  await prisma.exchange.delete({
+    where: { id: exchange.id },
+  });
+
+  return NextResponse.json({ deleted: true });
+}
