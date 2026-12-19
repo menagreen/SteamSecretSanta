@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, RefreshCw, Sparkles } from "lucide-react";
+import { ExternalLink, EyeOff, RefreshCw, Sparkles } from "lucide-react";
 import { formatPriceCents } from "@/lib/format";
 import type { SurpriseRecommendation } from "@/lib/surprise-recommendations";
 
@@ -33,7 +33,37 @@ export function SurpriseMeSection({
 }: SurpriseMeSectionProps) {
   const [data, setData] = useState<SurpriseApiResponse | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  const [dismissingAppId, setDismissingAppId] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  async function handleDismiss(appId: number) {
+    setError(null);
+    setDismissingAppId(appId);
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            recommendations: prev.recommendations.filter(
+              (item) => item.appId !== appId,
+            ),
+          }
+        : prev,
+    );
+    try {
+      const response = await fetch(`/api/exchanges/${exchangeCode}/surprise`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ appId }),
+      });
+      if (!response.ok) {
+        setError("No se pudo guardar tu preferencia para este juego.");
+      }
+    } catch {
+      setError("No se pudo conectar para descartar este juego.");
+    } finally {
+      setDismissingAppId(null);
+    }
+  }
 
   async function handleFetchSurprise() {
     setIsLoading(true);
@@ -240,7 +270,7 @@ export function SurpriseMeSection({
                       )}
                     </div>
 
-                    <div className="pt-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <a
                         href={game.storeUrl}
                         target="_blank"
@@ -253,6 +283,16 @@ export function SurpriseMeSection({
                           aria-hidden="true"
                         />
                       </a>
+
+                      <button
+                        type="button"
+                        onClick={() => handleDismiss(game.appId)}
+                        disabled={dismissingAppId === game.appId}
+                        className="text-step-meta ui-transition inline-flex cursor-pointer items-center gap-1 rounded border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] hover:border-[var(--crimson)] hover:text-[var(--crimson)] disabled:cursor-not-allowed disabled:opacity-60"
+                      >
+                        <EyeOff className="h-3 w-3" aria-hidden="true" />
+                        <span>No me interesa</span>
+                      </button>
                     </div>
                   </div>
                 </article>

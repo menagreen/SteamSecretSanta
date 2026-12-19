@@ -107,11 +107,12 @@ describe("selectSurpriseRecommendations", () => {
     },
   ];
 
-  it("excludes owned, wishlisted, out-of-budget, and low-rated games", () => {
+  it("excludes owned, wishlisted, excludedAppIds, out-of-budget, and low-rated games", () => {
     const result = selectSurpriseRecommendations({
       candidates: baseCandidates,
       ownedAppIds: new Set([101]),
       wishlistAppIds: new Set([102]),
+      excludedAppIds: new Set([106]),
       topTags: ["Roguelike", "Indie"],
       minPriceCents: 1000,
       maxPriceCents: 3000,
@@ -119,9 +120,8 @@ describe("selectSurpriseRecommendations", () => {
       shuffle: false,
     });
 
-    expect(result.map((g) => g.appId)).toEqual([105, 106]);
+    expect(result.map((g) => g.appId)).toEqual([105]);
     expect(result[0].matchedTags).toEqual(["Roguelike", "Indie"]);
-    expect(result[1].matchedTags).toEqual([]);
   });
 
   it("respects the limit parameter", () => {

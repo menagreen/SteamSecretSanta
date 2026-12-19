@@ -49,6 +49,7 @@ export function selectSurpriseRecommendations(params: {
   candidates: readonly SurpriseCandidate[];
   ownedAppIds: ReadonlySet<number>;
   wishlistAppIds: ReadonlySet<number>;
+  excludedAppIds?: ReadonlySet<number>;
   topTags: readonly string[];
   minPriceCents: number;
   maxPriceCents: number;
@@ -59,6 +60,7 @@ export function selectSurpriseRecommendations(params: {
     candidates,
     ownedAppIds,
     wishlistAppIds,
+    excludedAppIds,
     topTags,
     minPriceCents,
     maxPriceCents,
@@ -74,7 +76,11 @@ export function selectSurpriseRecommendations(params: {
     if (seenAppIds.has(candidate.appId)) continue;
     seenAppIds.add(candidate.appId);
 
-    if (ownedAppIds.has(candidate.appId) || wishlistAppIds.has(candidate.appId)) {
+    if (
+      ownedAppIds.has(candidate.appId) ||
+      wishlistAppIds.has(candidate.appId) ||
+      excludedAppIds?.has(candidate.appId)
+    ) {
       continue;
     }
 

@@ -748,6 +748,7 @@ async function fetchBatchTagsAndReviews(
 export async function fetchSurpriseGamesForUser(params: {
   steamId: string;
   wishlistAppIds: number[];
+  excludedAppIds?: number[];
   countryCode: string;
   minPriceCents: number;
   maxPriceCents: number;
@@ -763,6 +764,7 @@ export async function fetchSurpriseGamesForUser(params: {
   const {
     steamId,
     wishlistAppIds,
+    excludedAppIds = [],
     countryCode,
     minPriceCents,
     maxPriceCents,
@@ -771,17 +773,23 @@ export async function fetchSurpriseGamesForUser(params: {
 
   const [ownedGames, popularPool, tagMap] = await Promise.all([
     fetchSteamOwnedGames(steamId),
-    fetchPopularGamesInPriceRange(countryCode, minPriceCents, maxPriceCents, 40),
+    fetchPopularGamesInPriceRange(countryCode, minPriceCents, maxPriceCents, 60),
     fetchSpanishTagMap(),
   ]);
 
   const ownedSet = new Set(ownedGames.map((g) => g.appId));
   const wishlistSet = new Set(wishlistAppIds);
+  const excludedSet = new Set(excludedAppIds);
 
   const topOwnedSeedIds = ownedGames.slice(0, 12).map((g) => g.appId);
   const topWishlistSeedIds = wishlistAppIds.slice(0, 12);
   const candidateIds = popularPool
-    .filter((g) => !ownedSet.has(g.appId) && !wishlistSet.has(g.appId))
+    .filter(
+      (g) =>
+        !ownedSet.has(g.appId) &&
+        !wishlistSet.has(g.appId) &&
+        !excludedSet.has(g.appId),
+    )
     .map((g) => g.appId);
 
   const uniqueBatchIds = Array.from(
@@ -828,6 +836,7 @@ export async function fetchSurpriseGamesForUser(params: {
     candidates,
     ownedAppIds: ownedSet,
     wishlistAppIds: wishlistSet,
+    excludedAppIds: excludedSet,
     topTags,
     minPriceCents,
     maxPriceCents,
