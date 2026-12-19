@@ -29,6 +29,7 @@ import {
 } from "@/lib/format";
 import type { NavbarUser } from "@/components/Navbar";
 import { DrawRouletteOverlay } from "@/components/DrawRouletteOverlay";
+import { SurpriseMeSection } from "@/components/SurpriseMeSection";
 import type { SuggestedGame } from "@/lib/steam";
 import {
   getRevealStorageKey,
@@ -1513,6 +1514,17 @@ export function ExchangeClient({
             </div>
           )}
         </section>
+      )}
+
+      {/* Surprise Me Recommendations (logged in) */}
+      {user && (
+        <SurpriseMeSection
+          exchangeCode={exchange.code}
+          currency={exchange.currency}
+          isParticipant={exchange.isParticipant}
+          onSyncWishlist={() => handleSync()}
+          isSyncing={busyAction === "sync"}
+        />
       )}
 
       {/* Participants Table */}

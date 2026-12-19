@@ -1,3 +1,11 @@
+import {
+  extractTopTags,
+  selectSurpriseRecommendations,
+  type SurpriseCandidate,
+  type SurpriseRecommendation,
+  type TagSeed,
+} from "./surprise-recommendations";
+
 export const STEAM_OPENID_ENDPOINT = "https://steamcommunity.com/openid/login";
 const STEAM_ID_CLAIMED_ID_REGEX =
   /^https?:\/\/steamcommunity\.com\/openid\/id\/(\d{17})\/?$/;
@@ -572,6 +580,269 @@ interface FeaturedCategoryItem {
   currency?: string;
   large_capsule_image?: string;
   header_image?: string;
+}
+
+export interface OwnedSteamGame {
+  appId: number;
+  playtimeForever: number;
+}
+
+export async function fetchSteamOwnedGames(
+  steamId: string,
+): Promise<OwnedSteamGame[]> {
+  const apiKey = process.env.STEAM_API_KEY?.trim();
+  if (!apiKey) {
+    return [];
+  }
+
+  const url = `https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/?key=${encodeURIComponent(
+    apiKey,
+  )}&steamid=${encodeURIComponent(
+    steamId,
+  )}&include_appinfo=0&include_played_free_games=0&format=json`;
+
+  try {
+    const response = await fetch(url, { cache: "no-store" });
+    if (!response.ok) {
+      return [];
+    }
+
+    const data = (await response.json()) as {
+      response?: {
+        games?: Array<{
+          appid?: number;
+          playtime_forever?: number;
+        }>;
+      };
+    };
+
+    const games = data.response?.games ?? [];
+    return games
+      .filter(
+        (game): game is { appid: number; playtime_forever?: number } =>
+          typeof game.appid === "number",
+      )
+      .map((game) => ({
+        appId: game.appid,
+        playtimeForever:
+          typeof game.playtime_forever === "number"
+            ? game.playtime_forever
+            : 0,
+      }))
+      .sort((a, b) => b.playtimeForever - a.playtimeForever);
+  } catch {
+    return [];
+  }
+}
+
+async function fetchSpanishTagMap(): Promise<Map<number, string>> {
+  const map = new Map<number, string>();
+  try {
+    const response = await fetch(
+      "https://store.steampowered.com/tagdata/populartags/spanish",
+      { next: { revalidate: 86400 } },
+    );
+    if (!response.ok) return map;
+    const data = (await response.json()) as Array<{
+      tagid?: number;
+      name?: string;
+    }>;
+    if (!Array.isArray(data)) return map;
+    for (const entry of data) {
+      if (typeof entry.tagid === "number" && typeof entry.name === "string") {
+        map.set(entry.tagid, entry.name);
+      }
+    }
+  } catch {
+    // Best-effort tag names
+  }
+  return map;
+}
+
+async function fetchBatchTagsAndReviews(
+  appIds: number[],
+  countryCode: string,
+  tagMap: Map<number, string>,
+): Promise<
+  Map<
+    number,
+    {
+      tags: string[];
+      reviewScorePercent: number | null;
+      reviewDesc: string | null;
+    }
+  >
+> {
+  const result = new Map<
+    number,
+    {
+      tags: string[];
+      reviewScorePercent: number | null;
+      reviewDesc: string | null;
+    }
+  >();
+
+  if (appIds.length === 0) return result;
+
+  const inputJson = JSON.stringify({
+    ids: appIds.slice(0, 60).map((appid) => ({ appid })),
+    context: {
+      language: "spanish",
+      country_code: countryCode.toUpperCase(),
+    },
+    data_request: {
+      include_reviews: true,
+      include_tag_count: 6,
+    },
+  });
+
+  const url = `https://api.steampowered.com/IStoreBrowseService/GetItems/v1?input_json=${encodeURIComponent(
+    inputJson,
+  )}`;
+
+  try {
+    const response = await fetch(url, { next: { revalidate: 1800 } });
+    if (!response.ok) return result;
+
+    const data = (await response.json()) as {
+      response?: {
+        store_items?: Array<{
+          appid?: number;
+          tags?: Array<{ tagid?: number }>;
+          reviews?: {
+            summary_filtered?: {
+              percent_positive?: number;
+              review_score_label?: string;
+            };
+          };
+        }>;
+      };
+    };
+
+    for (const item of data.response?.store_items ?? []) {
+      if (typeof item.appid !== "number") continue;
+      const tags = (item.tags ?? [])
+        .map((t) => (typeof t.tagid === "number" ? tagMap.get(t.tagid) : undefined))
+        .filter((name): name is string => Boolean(name));
+
+      const filtered = item.reviews?.summary_filtered;
+      result.set(item.appid, {
+        tags,
+        reviewScorePercent:
+          typeof filtered?.percent_positive === "number"
+            ? filtered.percent_positive
+            : null,
+        reviewDesc:
+          typeof filtered?.review_score_label === "string"
+            ? filtered.review_score_label
+            : null,
+      });
+    }
+  } catch {
+    // Best-effort reviews & tags
+  }
+
+  return result;
+}
+
+export async function fetchSurpriseGamesForUser(params: {
+  steamId: string;
+  wishlistAppIds: number[];
+  countryCode: string;
+  minPriceCents: number;
+  maxPriceCents: number;
+  limit?: number;
+}): Promise<{
+  recommendations: SurpriseRecommendation[];
+  basedOn: {
+    libraryCount: number;
+    wishlistCount: number;
+    topTags: string[];
+  };
+}> {
+  const {
+    steamId,
+    wishlistAppIds,
+    countryCode,
+    minPriceCents,
+    maxPriceCents,
+    limit = 6,
+  } = params;
+
+  const [ownedGames, popularPool, tagMap] = await Promise.all([
+    fetchSteamOwnedGames(steamId),
+    fetchPopularGamesInPriceRange(countryCode, minPriceCents, maxPriceCents, 40),
+    fetchSpanishTagMap(),
+  ]);
+
+  const ownedSet = new Set(ownedGames.map((g) => g.appId));
+  const wishlistSet = new Set(wishlistAppIds);
+
+  const topOwnedSeedIds = ownedGames.slice(0, 12).map((g) => g.appId);
+  const topWishlistSeedIds = wishlistAppIds.slice(0, 12);
+  const candidateIds = popularPool
+    .filter((g) => !ownedSet.has(g.appId) && !wishlistSet.has(g.appId))
+    .map((g) => g.appId);
+
+  const uniqueBatchIds = Array.from(
+    new Set([...topOwnedSeedIds, ...topWishlistSeedIds, ...candidateIds]),
+  );
+
+  const metadataMap = await fetchBatchTagsAndReviews(
+    uniqueBatchIds,
+    countryCode,
+    tagMap,
+  );
+
+  const seeds: TagSeed[] = [];
+  for (const game of ownedGames.slice(0, 12)) {
+    const meta = metadataMap.get(game.appId);
+    if (meta && meta.tags.length > 0) {
+      seeds.push({
+        tags: meta.tags,
+        weight: Math.max(1, Math.min(10, Math.round(game.playtimeForever / 120) + 1)),
+      });
+    }
+  }
+  for (const appId of topWishlistSeedIds) {
+    const meta = metadataMap.get(appId);
+    if (meta && meta.tags.length > 0) {
+      seeds.push({ tags: meta.tags, weight: 4 });
+    }
+  }
+
+  const topTags = extractTopTags(seeds, 3);
+
+  const candidates: SurpriseCandidate[] = popularPool.map((game, index) => {
+    const meta = metadataMap.get(game.appId);
+    return {
+      ...game,
+      tags: meta?.tags ?? [],
+      reviewScorePercent: meta?.reviewScorePercent ?? null,
+      reviewDesc: meta?.reviewDesc ?? null,
+      popularityRank: index,
+    };
+  });
+
+  const recommendations = selectSurpriseRecommendations({
+    candidates,
+    ownedAppIds: ownedSet,
+    wishlistAppIds: wishlistSet,
+    topTags,
+    minPriceCents,
+    maxPriceCents,
+    limit,
+    shuffle: true,
+  });
+
+  return {
+    recommendations,
+    basedOn: {
+      libraryCount: ownedGames.length,
+      wishlistCount: wishlistAppIds.length,
+      topTags,
+    },
+  };
 }
 
 export async function fetchPopularGamesInPriceRange(
