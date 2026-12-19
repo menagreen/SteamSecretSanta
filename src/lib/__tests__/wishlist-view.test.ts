@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { getOwnerWishlistPage, getWishlistPage, shouldShowWishlistSuggestions } from "../wishlist-view";
+import {
+  getOwnerWishlistPage,
+  getPaginationItems,
+  getWishlistPage,
+  shouldShowWishlistSuggestions,
+} from "../wishlist-view";
 import { buildWishlistSyncCreateData, shouldReplaceWishlistForStatus } from "../wishlist-sync-state";
 
 const games = Array.from({ length: 25 }, (_, index) => ({
@@ -13,19 +18,19 @@ describe("getWishlistPage", () => {
     const result = getWishlistPage(games, false, 1);
 
     expect(result.totalCount).toBe(22);
-    expect(result.items).toHaveLength(20);
+    expect(result.items).toHaveLength(10);
     expect(result.items.every((game) => game.eligible)).toBe(true);
     expect(result.items.map((game) => game.priceCents)).toEqual(
       [...result.items.map((game) => game.priceCents)].sort((a, b) => a - b),
     );
-    expect(result.pageCount).toBe(2);
+    expect(result.pageCount).toBe(3);
   });
 
   it("shows out-of-budget games when requested and clamps the page", () => {
     const result = getWishlistPage(games, true, 99);
 
     expect(result.totalCount).toBe(25);
-    expect(result.page).toBe(2);
+    expect(result.page).toBe(3);
     expect(result.items).toHaveLength(5);
   });
 
@@ -61,6 +66,20 @@ describe("getWishlistPage", () => {
     expect(getOwnerWishlistPage(items, true, false, 1, "asc").items.map((item) => item.id)).toEqual([
       "hidden-out-of-budget",
     ]);
+  });
+});
+
+describe("getPaginationItems", () => {
+  it("returns all pages when pageCount is 7 or less", () => {
+    expect(getPaginationItems(1, 1)).toEqual([1]);
+    expect(getPaginationItems(3, 5)).toEqual([1, 2, 3, 4, 5]);
+    expect(getPaginationItems(4, 7)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("uses ellipsis for larger page counts", () => {
+    expect(getPaginationItems(1, 10)).toEqual([1, 2, "ellipsis", 10]);
+    expect(getPaginationItems(5, 10)).toEqual([1, "ellipsis", 4, 5, 6, "ellipsis", 10]);
+    expect(getPaginationItems(10, 10)).toEqual([1, "ellipsis", 9, 10]);
   });
 });
 

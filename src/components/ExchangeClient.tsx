@@ -6,6 +6,8 @@ import { FormEvent, useEffect, useState } from "react";
 import {
   AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronUp,
   Copy,
   ExternalLink,
   Gift,
@@ -34,7 +36,12 @@ import {
   markDrawRevealSeen,
   type RouletteParticipant,
 } from "@/lib/draw-roulette";
-import { getOwnerWishlistPage, getWishlistPage, shouldShowWishlistSuggestions } from "@/lib/wishlist-view";
+import {
+  getOwnerWishlistPage,
+  getPaginationItems,
+  getWishlistPage,
+  shouldShowWishlistSuggestions,
+} from "@/lib/wishlist-view";
 
 export interface PublicUser {
   id: string;
@@ -128,6 +135,84 @@ interface ExchangeClientProps {
   initialMyWishlistItems: WishlistItemView[];
 }
 
+function WishlistPagination({
+  page,
+  pageCount,
+  onPageChange,
+  ariaLabel,
+  dark = false,
+}: {
+  page: number;
+  pageCount: number;
+  onPageChange: (nextPage: number) => void;
+  ariaLabel: string;
+  dark?: boolean;
+}) {
+  if (pageCount <= 1) return null;
+
+  const items = getPaginationItems(page, pageCount);
+  const navBtnBase = dark
+    ? "border-white/30 text-[var(--reveal-ink)] hover:border-white disabled:opacity-40"
+    : "border-[var(--border)] bg-[var(--surface)] text-[var(--text)] hover:border-[var(--text)] disabled:opacity-40";
+
+  return (
+    <nav
+      aria-label={ariaLabel}
+      className="mt-4 flex flex-wrap items-center justify-between gap-2"
+    >
+      <button
+        type="button"
+        disabled={page === 1}
+        onClick={() => onPageChange(page - 1)}
+        className={`text-step-meta ui-transition cursor-pointer rounded-md border px-3 py-1.5 font-medium disabled:cursor-not-allowed ${navBtnBase}`}
+      >
+        Anterior
+      </button>
+
+      <div className="flex flex-wrap items-center justify-center gap-1">
+        {items.map((item, index) =>
+          item === "ellipsis" ? (
+            <span
+              key={`ellipsis-${index}`}
+              className={`text-step-meta px-1.5 ${
+                dark ? "text-white/60" : "text-[var(--text-muted)]"
+              }`}
+              aria-hidden="true"
+            >
+              …
+            </span>
+          ) : (
+            <button
+              key={item}
+              type="button"
+              onClick={() => onPageChange(item)}
+              aria-current={item === page ? "page" : undefined}
+              className={`text-step-meta ui-transition min-w-8 cursor-pointer rounded-md border px-2.5 py-1 text-center font-medium tabular-nums ${
+                item === page
+                  ? dark
+                    ? "border-[var(--gold-on-dark)] bg-[var(--gold-on-dark)] font-semibold text-[#0b1714]"
+                    : "border-[var(--forest)] bg-[var(--forest)] font-semibold text-[var(--forest-ink)]"
+                  : navBtnBase
+              }`}
+            >
+              {item}
+            </button>
+          ),
+        )}
+      </div>
+
+      <button
+        type="button"
+        disabled={page === pageCount}
+        onClick={() => onPageChange(page + 1)}
+        className={`text-step-meta ui-transition cursor-pointer rounded-md border px-3 py-1.5 font-medium disabled:cursor-not-allowed ${navBtnBase}`}
+      >
+        Siguiente
+      </button>
+    </nav>
+  );
+}
+
 function WishlistGameRow({
   item,
   dark = false,
@@ -146,19 +231,19 @@ function WishlistGameRow({
   togglingHidden?: boolean;
 }) {
   return (
-    <li className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex min-w-0 items-center gap-4">
+    <li className="flex flex-col gap-2.5 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:py-3.5">
+      <div className="flex min-w-0 items-center gap-3 sm:gap-4">
         {item.headerImage ? (
           <img
             src={item.headerImage}
             alt={item.name}
-            className={`h-14 w-28 shrink-0 rounded border object-cover ${
+            className={`h-11 w-20 shrink-0 rounded border object-cover sm:h-14 sm:w-28 ${
               dark ? "border-white/15" : "border-[var(--border)]"
             }`}
           />
         ) : (
           <div
-            className={`flex h-14 w-28 shrink-0 items-center justify-center rounded border ${
+            className={`flex h-11 w-20 shrink-0 items-center justify-center rounded border sm:h-14 sm:w-28 ${
               dark
                 ? "border-white/15 bg-white/5 text-white/60"
                 : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
@@ -285,6 +370,8 @@ export function ExchangeClient({
   const [receiverSortDirection, setReceiverSortDirection] = useState<"asc" | "desc">("asc");
   const [showHiddenOwnerGames, setShowHiddenOwnerGames] = useState(false);
   const [showOutOfBudgetOwnerGames, setShowOutOfBudgetOwnerGames] = useState(false);
+  const [isReceiverWishlistExpanded, setIsReceiverWishlistExpanded] = useState(true);
+  const [isOwnerWishlistExpanded, setIsOwnerWishlistExpanded] = useState(true);
   const [loadedReceiverSuggestions, setLoadedReceiverSuggestions] = useState<{
     key: string;
     games: SuggestedGame[];
@@ -373,7 +460,7 @@ export function ExchangeClient({
     targetWishlistItems,
     showOutOfBudgetReceiverGames,
     receiverWishlistPage,
-    20,
+    10,
     receiverSortDirection,
   );
   const ownerWishlistPage = getOwnerWishlistPage(
@@ -382,7 +469,16 @@ export function ExchangeClient({
     showOutOfBudgetOwnerGames,
     ownerWishlistPageNumber,
     ownerSortDirection,
+    10,
   );
+
+  useEffect(() => {
+    if (typeof window === "undefined" || window.innerWidth >= 640) return;
+    const rafId = window.requestAnimationFrame(() => {
+      setIsOwnerWishlistExpanded(false);
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, []);
 
   useEffect(() => {
     const assignment = exchange.myAssignment;
@@ -1118,10 +1214,22 @@ export function ExchangeClient({
 
           <div className="mt-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h3 className="text-step-heading font-semibold">
-                Juegos de su lista de deseos ({targetWishlistPage.totalCount})
-              </h3>
-              {targetWishlistItems.length > 0 && (
+              <button
+                type="button"
+                aria-expanded={isReceiverWishlistExpanded}
+                onClick={() => setIsReceiverWishlistExpanded((open) => !open)}
+                className="text-step-heading inline-flex cursor-pointer items-center gap-2 font-semibold text-[var(--reveal-ink)] hover:opacity-90"
+              >
+                <span>
+                  Juegos de su lista de deseos ({targetWishlistPage.totalCount})
+                </span>
+                {isReceiverWishlistExpanded ? (
+                  <ChevronUp className="h-4 w-4 text-white/75" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="h-4 w-4 text-white/75" aria-hidden="true" />
+                )}
+              </button>
+              {isReceiverWishlistExpanded && targetWishlistItems.length > 0 && (
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -1147,7 +1255,7 @@ export function ExchangeClient({
               )}
             </div>
 
-            {targetWishlistItems.length === 0 ? (
+            {isReceiverWishlistExpanded && (targetWishlistItems.length === 0 ? (
               <div className="mt-3">
                 <p className="text-step-body text-white/80">
                   Esta persona aún no tiene juegos en su lista de deseos sincronizada.
@@ -1199,34 +1307,15 @@ export function ExchangeClient({
                     />
                   ))}
                 </ul>
-                {targetWishlistPage.pageCount > 1 && (
-                  <nav
-                    aria-label="Paginación de juegos de wishlist"
-                    className="mt-3 flex items-center justify-between"
-                  >
-                    <button
-                      type="button"
-                      disabled={targetWishlistPage.page === 1}
-                      onClick={() => setReceiverWishlistPage((page) => page - 1)}
-                      className="text-step-meta rounded-md border border-white/30 px-3 py-1.5 disabled:opacity-40"
-                    >
-                      Anterior
-                    </button>
-                    <span className="text-step-meta text-white/80">
-                      Página {targetWishlistPage.page} de {targetWishlistPage.pageCount}
-                    </span>
-                    <button
-                      type="button"
-                      disabled={targetWishlistPage.page === targetWishlistPage.pageCount}
-                      onClick={() => setReceiverWishlistPage((page) => page + 1)}
-                      className="text-step-meta rounded-md border border-white/30 px-3 py-1.5 disabled:opacity-40"
-                    >
-                      Siguiente
-                    </button>
-                  </nav>
-                )}
+                <WishlistPagination
+                  page={targetWishlistPage.page}
+                  pageCount={targetWishlistPage.pageCount}
+                  onPageChange={setReceiverWishlistPage}
+                  ariaLabel="Paginación de juegos de wishlist"
+                  dark
+                />
               </>
-            )}
+            ))}
           </div>
         </section>
       )}
@@ -1356,49 +1445,70 @@ export function ExchangeClient({
           {exchange.isParticipant && myWishlistItems.length > 0 && (
             <div className="mt-6 border-t border-[var(--border)] pt-6">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <h3 className="text-step-heading tabular-nums font-semibold text-[var(--forest)]">
-                  {showHiddenOwnerGames ? "Juegos ocultos" : "Tu wishlist"} ({ownerWishlistPage.totalCount})
-                </h3>
-                <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => { setShowHiddenOwnerGames((hidden) => !hidden); setOwnerWishlistPageNumber(1); }} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5">
-                    {showHiddenOwnerGames ? "Ver juegos visibles" : `Ver ocultos (${myWishlistItems.filter((item) => item.isHidden).length})`}
-                  </button>
-                  {!showHiddenOwnerGames && <button type="button" aria-pressed={showOutOfBudgetOwnerGames} onClick={() => { setShowOutOfBudgetOwnerGames((show) => !show); setOwnerWishlistPageNumber(1); }} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5">
-                    {showOutOfBudgetOwnerGames ? "Solo dentro del presupuesto" : "Incluir fuera del presupuesto"}
-                  </button>}
-                  <label className="text-step-meta flex items-center gap-2 text-[var(--text)]">
-                    Precio
-                    <select value={ownerSortDirection} onChange={(event) => { setOwnerSortDirection(event.target.value as "asc" | "desc"); setOwnerWishlistPageNumber(1); }} className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1">
-                      <option value="asc">Menor a mayor</option>
-                      <option value="desc">Mayor a menor</option>
-                    </select>
-                  </label>
-                </div>
+                <button
+                  type="button"
+                  aria-expanded={isOwnerWishlistExpanded}
+                  onClick={() => setIsOwnerWishlistExpanded((open) => !open)}
+                  className="text-step-heading tabular-nums inline-flex cursor-pointer items-center gap-2 font-semibold text-[var(--forest)] hover:opacity-85"
+                >
+                  <span>
+                    {showHiddenOwnerGames ? "Juegos ocultos" : "Tu wishlist"} ({ownerWishlistPage.totalCount})
+                  </span>
+                  {isOwnerWishlistExpanded ? (
+                    <ChevronUp className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                  ) : (
+                    <ChevronDown className="h-4 w-4 text-[var(--text-muted)]" aria-hidden="true" />
+                  )}
+                </button>
+                {isOwnerWishlistExpanded && (
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => { setShowHiddenOwnerGames((hidden) => !hidden); setOwnerWishlistPageNumber(1); }} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5">
+                      {showHiddenOwnerGames ? "Ver juegos visibles" : `Ver ocultos (${myWishlistItems.filter((item) => item.isHidden).length})`}
+                    </button>
+                    {!showHiddenOwnerGames && <button type="button" aria-pressed={showOutOfBudgetOwnerGames} onClick={() => { setShowOutOfBudgetOwnerGames((show) => !show); setOwnerWishlistPageNumber(1); }} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5">
+                      {showOutOfBudgetOwnerGames ? "Solo dentro del presupuesto" : "Incluir fuera del presupuesto"}
+                    </button>}
+                    <label className="text-step-meta flex items-center gap-2 text-[var(--text)]">
+                      Precio
+                      <select value={ownerSortDirection} onChange={(event) => { setOwnerSortDirection(event.target.value as "asc" | "desc"); setOwnerWishlistPageNumber(1); }} className="rounded border border-[var(--border)] bg-[var(--surface)] px-2 py-1">
+                        <option value="asc">Menor a mayor</option>
+                        <option value="desc">Mayor a menor</option>
+                      </select>
+                    </label>
+                  </div>
+                )}
               </div>
-              {ownerWishlistPage.items.length === 0 ? (
-                <p className="text-step-body mt-3 text-[var(--text-muted)]">
-                  {showHiddenOwnerGames ? "No tienes juegos ocultos." : "No hay juegos en esta vista."}
+              {!isOwnerWishlistExpanded ? (
+                <p className="text-step-meta mt-2 text-[var(--text-muted)]">
+                  Lista contraída ({myWishlistItems.length} juegos sincronizados). Toca el título para expandirla.
                 </p>
               ) : (
-                <ul className="mt-2 divide-y divide-[var(--border)]">
-                  {ownerWishlistPage.items.map((item) => (
-                    <WishlistGameRow
-                      key={item.id}
-                      item={item}
-                      onToggleFavorite={handleToggleFavorite}
-                      togglingFavorite={busyAction === `favorite:${item.id}`}
-                      onToggleHidden={handleToggleHidden}
-                      togglingHidden={busyAction === `hidden:${item.id}`}
-                    />
-                  ))}
-                </ul>
-              )}
-              {ownerWishlistPage.pageCount > 1 && (
-                <nav aria-label="Paginación de tu wishlist" className="mt-3 flex items-center justify-between">
-                  <button type="button" disabled={ownerWishlistPage.page === 1} onClick={() => setOwnerWishlistPageNumber((page) => page - 1)} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40">Anterior</button>
-                  <span className="text-step-meta">Página {ownerWishlistPage.page} de {ownerWishlistPage.pageCount}</span>
-                  <button type="button" disabled={ownerWishlistPage.page === ownerWishlistPage.pageCount} onClick={() => setOwnerWishlistPageNumber((page) => page + 1)} className="text-step-meta rounded-md border border-[var(--border)] px-3 py-1.5 disabled:opacity-40">Siguiente</button>
-                </nav>
+                <>
+                  {ownerWishlistPage.items.length === 0 ? (
+                    <p className="text-step-body mt-3 text-[var(--text-muted)]">
+                      {showHiddenOwnerGames ? "No tienes juegos ocultos." : "No hay juegos en esta vista."}
+                    </p>
+                  ) : (
+                    <ul className="mt-2 divide-y divide-[var(--border)]">
+                      {ownerWishlistPage.items.map((item) => (
+                        <WishlistGameRow
+                          key={item.id}
+                          item={item}
+                          onToggleFavorite={handleToggleFavorite}
+                          togglingFavorite={busyAction === `favorite:${item.id}`}
+                          onToggleHidden={handleToggleHidden}
+                          togglingHidden={busyAction === `hidden:${item.id}`}
+                        />
+                      ))}
+                    </ul>
+                  )}
+                  <WishlistPagination
+                    page={ownerWishlistPage.page}
+                    pageCount={ownerWishlistPage.pageCount}
+                    onPageChange={setOwnerWishlistPageNumber}
+                    ariaLabel="Paginación de tu wishlist"
+                  />
+                </>
               )}
             </div>
           )}
